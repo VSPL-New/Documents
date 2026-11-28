@@ -972,6 +972,8 @@ Blue Dart
 POST /api/v1/webhooks/logistics
 ```
 
+> **Update (2026-11-28, US-122 built):** Shiprocket is the only partner built, behind `LogisticsPartnerPort` (`valuex.shipping.provider` = `stub`, `mock` or `shiprocket`). The webhook is public and checks the header `x-api-key` against `SHIPROCKET_WEBHOOK_TOKEN` in constant time (401 when wrong, body limit 64 KB); events are stored raw in `shipment_events` and applied by a job, with polling as the fallback. Reverse pickup is not built (Sprint 7). Details: Sprint 6 LLD C.14.
+
 ---
 
 # 23. Communication Integration
