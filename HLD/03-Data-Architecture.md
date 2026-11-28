@@ -541,6 +541,8 @@ CREATE TABLE shipments (
 
 ### shipment_events
 
+> **Update (2026-11-28, US-122 built):** the table holds the raw events of the logistics partner (`partner`, `source` WEBHOOK, POLL or DEV, `dedupe_key`, `awb`, `shipment_id`, `status_code`, `status_label`, `occurred_at`, `payload` without personal data, `outcome`, `attempts`, `received_at`, `processed_at`), unique on `(partner, dedupe_key)`, kept 180 days. New tables and columns of `V48` and `V49`: `categories.delivery_eligibility`, `pickup_locations`, `shipments.courier_substituted`, `shipping_courier_id` and `shipping_courier_name` on `cart_items` and `orders`, and the packed size `listings.package_weight_kg`, `package_length_cm`, `package_breadth_cm`, `package_height_cm`. The shipment's own columns are in Sprint 6 LLD B.2; see C.4 and C.14.
+
 ```sql
 CREATE TABLE shipment_events (
     id UUID PRIMARY KEY,

@@ -582,6 +582,8 @@ POST /api/v1/escrow/{id}/refund
 * shipment_events
 * logistics_requests
 
+> **Update (2026-11-28, US-122 built):** `logistics_requests` is not created; calls to the partner are traced by logs and metrics (`shipping.partner.call`, `shipping.booking`) and their results are saved on the shipment. The shipping module also owns `pickup_locations`. The booking and the partner events run as jobs (`ShipmentBookingJob`, `ShipmentEventJob`, `ShipmentTrackingPollJob`, `ShipmentEventRetentionJob`), and `POST /api/v1/webhooks/logistics` receives the partner's events. See Sprint 6 LLD C.14.
+
 ### APIs
 
 ```http

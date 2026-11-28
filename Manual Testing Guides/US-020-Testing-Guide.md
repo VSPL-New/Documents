@@ -16,6 +16,7 @@ refusals, and what the cart shows afterwards. Backend and mobile.
 > (every delivery costs the flat stand-in rate until US-122), the seller's Pay at Pickup switch (US-022), a map (the
 > pickup place is text), a screen to edit or delete addresses (US-113). Everything needs `CHECKOUT_ENABLED=true`,
 > because an item reaches the cart only with it on.
+> **Update (2026-11-28):** US-122 is built. With `SHIPPING_PROVIDER=stub` the flat stand-in rate above still applies; with `mock` or `shiprocket` the delivery screen lists couriers (see `US-122-Testing-Guide.md`, and expect delivery terms `DELIVERY-2` and the reason texts of that story).
 
 | Setting | Value |
 |---|---|
