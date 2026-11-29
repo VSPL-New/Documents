@@ -288,7 +288,7 @@ Run the commands in the table at the top.
 | Real orders created by payment | US-021 |
 | The courier's agent name and phone | Not given by Shiprocket (plan G12); "Contact support" until it is |
 | Track button and the tracking timeline | US-029 |
-| Automatic reschedule after a failed pickup (shares the reschedule limit) | US-028 |
+| Automatic reschedule after a failed pickup (shares the reschedule limit) | Built in US-028: see `US-028-Testing-Guide.md` TC-002 to TC-004 |
 | Real Shiprocket pickup requests and labels | US-122 G19 (credentials) |
 | Support tickets for escalations (Sprint 6 writes a log line and a metric) | Sprint 11 support module |
 | The app refreshing on `order.updated` (it polls for up to a minute instead) | The app's realtime order topic |
