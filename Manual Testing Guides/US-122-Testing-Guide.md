@@ -152,12 +152,17 @@ A call with another buyer's cart item answers 404 `ERROR_CART_ITEM_NOT_FOUND`. T
 
 ## TC-007 — Booking With the Dummy Courier
 
+> **Changed by US-027 (2026-11-29):** the dev stand-in `schedule-and-book` is removed. Pack the order (US-026 guide)
+> and schedule the pickup through the seller's real endpoint (US-027 guide TC-006), then read the shipment:
+
 ```http
-POST /api/v1/dev/shipments/{shipmentId}/schedule-and-book
+POST /api/v1/seller/orders/{orderId}/pickup
 Authorization: Bearer {seller}
-{ "pickupDate": "<tomorrow>", "slot": "MORNING" }     (both optional)
+{ "date": "<tomorrow>", "slot": "MORNING", "addressId": "<seller address>", "available": true, "consent": true }
+
+GET /api/v1/dev/shipments/{shipmentId}
 ```
-**Expect** 200 with the shipment view: `status` `PICKUP_SCHEDULED`, `bookingStep` `DONE`, an `awb`, the courier id and
+**Expect** 202 with the order card tagged `ARRANGING_PICKUP`, then (within seconds) the shipment view: `status` `PICKUP_SCHEDULED`, `bookingStep` `DONE`, an `awb`, the courier id and
 name the buyer picked, `courierSubstituted` false, `quotedCost` and `bookedCost`, `pickupDate` and a `labelUrl`.
 `GET /api/v1/dev/shipments/{shipmentId}` shows the same, and the order is `PICKUP_SCHEDULED`.
 ```sql
@@ -166,8 +171,8 @@ FROM shipments WHERE id = '<shipmentId>';
 SELECT status, partner_nickname FROM pickup_locations WHERE seller_id = '<seller>';
 ```
 **Expect** one `ACTIVE` pickup location named `VX-...` (no personal data in the name). Book a second order from the
-same seller address: **expect** the same pickup location reused. Call the endpoint again for the same shipment:
-**expect** no second AWB and no second partner order.
+same seller address: **expect** the same pickup location reused. Schedule the same order again:
+**expect** 409 `ERROR_ORDER_ACTION_NOT_ALLOWED`, no second AWB and no second partner order.
 
 ## TC-008 — Booking Failures
 
