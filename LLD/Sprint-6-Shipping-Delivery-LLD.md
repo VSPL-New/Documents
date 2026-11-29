@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 6: Shipping & Delivery
 
-**Document Version:** 0.9 (2026-11-29). Design; Part B (US-092, see B.7), Part A (US-112, see A.12), Part D (US-026, see D.7), Part C (US-122, see C.14) and Part E (US-027, see E.8) are built. Decisions marked **Proposed** need product-owner confirmation; they are collected in Part M.4.
+**Document Version:** 1.0 (2026-11-29). Design; Part B (US-092, see B.7), Part A (US-112, see A.12), Part D (US-026, see D.7), Part C (US-122, see C.14), Part E (US-027, see E.8) and Part F (US-028, see F.5) are built. Decisions marked **Proposed** need product-owner confirmation; they are collected in Part M.4.
 **Product:** ValueX
 **Sprint:** Sprint 6 - Shipping & Delivery
 **Stories Covered:** US-092, US-122, US-112, US-026, US-027, US-028, US-029, US-032, US-030, US-031, US-024, US-085 (all twelve Sprint 6 stories)
@@ -20,6 +20,7 @@
 | 0.7 | 2026-11-28 | **US-026 built.** D.7 records the as-built differences: photo counts per section (`PROOF_ITEM_MIN`/`MAX`, `PROOF_PACKAGE_MIN`/`MAX`, from the Make design), `V47__order_proofs.sql` with the submitted-proof trigger, the size check moved from media to the order module, `ImageCleaner` shared with chat, the package prefilled only from the shipment until US-122, `VALIDATION_ERROR` for the packed size, idempotent draft removal, `sellerProofs` for US-023, and the hand-offs to US-122, US-023, US-027, US-030 and US-031 / US-024. |
 | 0.8 | 2026-11-28 | **US-122 built** (with the owner's two overrides: the buyer pays the courier rate plus an Admin markup, and the buyer picks the courier). C.14 records the as-built differences: migrations V48 and V49, the `stub`, `mock` and `shiprocket` providers, the packed size stored in four listing columns, the courier list and the markup on the delivery options, the courier choice on the cart line and the order, the substitute courier at booking, the event store and its jobs, the dev simulation endpoints, the mobile courier list and package fields, and the hand-offs to US-021, US-027 to US-029 and US-032 (the US-026 hand-off is closed: the listing's package is copied to the shipment at creation, so its packing page is prefilled). S5, S6, G4, C.4.1 and C.5 are corrected. G19 stays open until the API reference or a sandbox is available. |
 | 0.9 | 2026-11-29 | **US-027 built.** E.8 records the as-built differences: endpoints in the order module behind `PickupBookingPort`, the options and schedule shapes (availability per date, consent per address, the buyer's courier, schedule or reschedule mode), the courier check before the locks, shipment-then-order locking, `V50__pickup_scheduling.sql` (reschedule date and slot, `pickup_reminded_at`, the booking index, `PICKUP_DAYS_AHEAD`), the reschedule path that keeps the booked pickup until the courier accepts, `PickupSlaJob`, `SupportEscalationPort` as a log line and metric, the new `PICKUP_SCHEDULE_REMINDER` notification, the dev schedule-and-book stand-in removed, and the mobile screen and View Schedule sheet. G8 and G14 decided; hand-offs from A.12, D.7 and C.14 closed. |
+| 1.0 | 2026-11-29 | **US-028 built.** F.5 records the as-built differences: the courier's reason carried on partner events and written into the history note, `PickupFailureReason` keyword classes, `PickupExceptionHandler` called by the event processor (automatic reschedule to the next working day in the same slot, or support escalation), seller notifications `PICKUP_FAILED` and the new `PICKED_UP` receipt (0.5), `CONFIRM_PICKUP` also from `PICKUP_FAILED` and `PICKUP_RESCHEDULED` (B.3). G10 decided. No API or migration. |
 
 **Reference Documents:**
 - [Sprint-plan.md](../Sprint-plan.md) - Sprint 5 and Sprint 6 sections
@@ -191,6 +192,7 @@ In-app and push notifications (type: recipient, title / body; English and Hindi 
 | `PICKUP_FAILED` | Seller | `ERROR_SELLER_UNAVAILABLE` text, new date | `orders`, high |
 | `PICKUP_SCHEDULE_REMINDER` (new, US-027 E.8) | Seller | Schedule your pickup / Pack the item and schedule the pickup now so the order is not delayed | `orders`, high |
 | `PICKUP_ESCALATED` | Seller | `ERROR_PICKUP_DELAYED` text | `orders` |
+| `PICKED_UP` (new, US-028 F.5) | Seller | Item picked up / Picked up by {courier}, AWB {awb}. Order {orderNumber}, {time} (the pickup receipt) | `orders` |
 | `SHIPMENT_BOOKING_FAILED` | Seller | `ERROR_SHIPMENT_CREATION_FAILED` text | `orders`, high |
 | `ORDER_STATUS_CHANGED` (US-023) | Buyer | per buyer status | `orders` |
 | `DELIVERY_FAILED` | Buyer | `ERROR_DELIVERY_FAILED` text, "Reschedule" | `orders`, high |
@@ -823,6 +825,7 @@ Entities: `Shipment` (no status setter; `applyTrigger` only, like `Order`), `Shi
 | `SHIPPING_PARTNER_SELECTION` | `SHIPPING_REQUIRED` | `BOOKING_FAILED` | SYSTEM | not serviceable or retries exhausted (C.6) |
 | `PICKUP_SCHEDULED` | `PICKUP_ASSIGNED` | `ASSIGN` | LOGISTICS | "out for pickup" or agent assigned |
 | `PICKUP_SCHEDULED`, `PICKUP_ASSIGNED` | `PICKED_UP` | `CONFIRM_PICKUP` | LOGISTICS | picked up scan |
+| `PICKUP_FAILED`, `PICKUP_RESCHEDULED` | `PICKED_UP` | `CONFIRM_PICKUP` | LOGISTICS | picked up scan after a failure or during a reschedule; a waiting reschedule is dropped (US-028 F.5, G4) |
 | `PICKUP_SCHEDULED`, `PICKUP_ASSIGNED` | `PICKUP_FAILED` | `FAIL_PICKUP` | LOGISTICS | pickup exception (US-028) |
 | `PICKUP_SCHEDULED`, `PICKUP_FAILED` | `PICKUP_RESCHEDULED` | `RESCHEDULE_PICKUP` | SELLER or SYSTEM | US-027 reschedule, or the automatic reschedule after a failure (F.2); refused at the limit |
 | `PICKUP_RESCHEDULED` | `PICKUP_SCHEDULED` | `BOOKED` | SYSTEM | new pickup request accepted |
@@ -1558,6 +1561,27 @@ sequenceDiagram
 
 Every reason class; reschedule while remaining, escalation at the limit; mismatch never auto-reschedules; picked-up after a failure; picked-up event without an "out for pickup" event (inferred `PICKUP_ASSIGNED` is not needed, `PICKED_UP` is allowed from `PICKUP_SCHEDULED`); escalations raised once.
 
+## F.5 As built (US-028, 2026-11-29)
+
+Built on `feature/US-028-pickup-events` in valuex-backend ([plan](../US-Implementation-Plans/US-028-Implementation-Plan.md), gaps G1 to G8 decided 2026-11-29). No API, no migration. Differences from F.1 to F.4:
+
+| Design | As built |
+|---|---|
+| F.2 "`PickupExceptionHandler`, called by the event processor" | `shipping.application.service.PickupExceptionHandler.onPickupFailed(shipmentId, reasonText)`, called by `ShipmentEventProcessor` in the event's transaction only after it applied `FAIL_PICKUP`. A repeated "Pickup Exception" (the shipment is already `PICKUP_FAILED`) is `IGNORED` and never handled twice, so each escalation is raised once per failure without a marker column. |
+| F.2 step 1 "the partner's reason (stored in the history note)" | `PartnerEvent` and the stored event's `PendingEvent` gain `reason`. Shiprocket: the latest scan's `activity` in a webhook (`scans[]`) and each scan's `activity` when polled (`shipment_track_activities[]`); field name to verify (G19), kept in `ShiprocketApi.SCAN_REASON`. Stored in `shipment_events.payload.reason` as one line of at most 200 characters. The history note of every courier move is "{label}: {reason}" when a reason was given. The dev endpoint `POST /api/v1/dev/logistics/{awb}/events` takes an optional `reason`. |
+| F.2 step 2 reason classes "mapped in one table" | `shipping.domain.PickupFailureReason.classify(text)`: an ordered keyword table, mismatch and size first, then not ready, then seller unavailable; empty or unknown text is `OTHER`. First version until Shiprocket's texts are seen (G6). |
+| F.2 step 3 "next working day, same slot" | Next working day after **today in India time** (Sunday skipped, no holiday calendar; `PickupDays.nextWorkingDay`, shared with `ShipmentBookingService`), the shipment's `pickup_slot`, through `ShipmentPickupScheduler.reschedule` with the `SYSTEM` actor, so the limit is shared with the seller's reschedules and `ShipmentBookingTrigger` books it. The limit is checked first, so the transaction is never marked for rollback. |
+| F.2 escalation reasons | `PICKUP_FAILED_FINAL` (no reschedule left), `PICKUP_ITEM_MISMATCH`, `PICKUP_PACKAGE_TOO_LARGE`, through `SupportEscalationPort` (E.8). Metric `shipping.pickup.failed{reason, outcome}`. |
+| F.2 seller notification `PICKUP_FAILED` | One type, HIGH, `orders` channel, deep link `/seller/orders`, from the new `PickupFailedEvent`. `params.outcome` and `params.code` choose the text: `RESCHEDULED` (`ERROR_SELLER_UNAVAILABLE`, "Seller not available. Rescheduling pickup. New pickup on {day}. Tap Reschedule to choose another date", the last sentence only while reschedules remain), `ESCALATED` (`ERROR_MAX_PICKUP_RESCHEDULES`), `MISMATCH` (`ERROR_ITEM_MISMATCH`). The seller's Reschedule stays available after a mismatch while reschedules remain (G5). |
+| F.1 receipt to the seller | New type `PICKED_UP` (G1), MEDIUM, `orders` channel: "Picked up by {courier}, AWB {awb}. Order {orderNumber}, {d MMM, h:mm a}" in India time. `PickupReceiptPublisher` turns every move into `PICKED_UP` (also one inferred from a later scan) into `ItemPickedUpEvent`, reading the order number through the new `OrderFulfilmentPort.orderNumberOf` (one row, never the booking's contact query, so a receipt cannot fail the courier's move); `PickupNotificationListener` sends it after commit. `PickupFailedEvent` takes the seller from `OrderFulfilmentPort.parties` for the same reason. Push copy in English and Hindi; the app shows the backend's English text in the list until its ARB entries are added (G2, with US-029). |
+| B.3 `CONFIRM_PICKUP` only from `PICKUP_SCHEDULED`, `PICKUP_ASSIGNED` | Also from `PICKUP_FAILED` and `PICKUP_RESCHEDULED` (G4): the courier's "Picked Up" scan is the truth. A waiting reschedule is dropped (`reschedule_date`, `reschedule_slot` cleared, booking step `DONE`), and a booking run that was under way leaves the shipment alone (`Shipment.awaitsBooking()` checked before finishing, retrying or giving up). The booked date stays. |
+| F.1 photo proof, seller signature, ±30 minutes grace | Not built (G3, LLD G10 confirmed): the evidence is the seller's packing photos (Part D) and the courier's scan time in the shipment history. |
+| Buyer's `ORDER_STATUS_CHANGED` on pickup (F.3) | The order moves to `PICKED_UP`; the buyer's notification for order status changes belongs to US-023, which is not built yet, so the buyer is not notified by this story. |
+
+**Hand-offs closed:** E.8 (US-028 calls `ShipmentPickupScheduler.reschedule` with the `SYSTEM` actor); C.14 / US-122 plan (pickup exception handling beyond the plain shipment move).
+
+**Left to other stories:** the app's English and Hindi text for `PICKUP_FAILED` and `PICKED_UP` (G2, with US-029); the buyer's status notifications (US-023); cancelling after a final failure (Sprint 7, G12).
+
 ---
 
 # Part G - US-029: Shipment Tracking
@@ -2002,7 +2026,7 @@ Coverage target above 90% for new and changed code in each story (CLAUDE.md rule
 | G7 | US-122 open item 6: Shiprocket account owner, plan, sandbox or test account, pickup-location limits, webhook availability on the plan, API rate limits. | Owner to provide. The design works with polling alone if webhooks are not on the plan; the `mock` adapter covers development. **Blocks only the production switch**, not the build. |
 | G8 | Pickup and delivery time slots: Shiprocket appears to take a date only. | **Decided for pickup (2026-11-29, US-027 G3):** three slots (10–13, 13–16, 16–19), no capacity, closed 2 hours before the start (E.8). Delivery slots (US-032) still open. |
 | G9 | Shipping label: many couriers need a printed label; C2C sellers may have no printer. Also "delivery proof (photo/signature) required" (US-092). | Show "Download label" when available and ask Shiprocket whether couriers can bring labels for this account; store the partner's proof of delivery when the API offers it. Decide after G7. |
-| G10 | US-028's pickup photo, seller signature and 30-minute grace; courier agent phone. | Not available from the partner (to verify); the seller's packing photos and the pickup scan are the evidence. Confirm the re-scope. |
+| G10 | US-028's pickup photo, seller signature and 30-minute grace; courier agent phone. | **Decided (2026-11-29, US-028 G3):** not built; the seller's packing photos and the courier's pickup scan are the evidence (F.5). |
 | G11 | Refund amounts for RTO and lost shipments (H.5). | Lost: full total. RTO: item amount, and shipping too unless a failed attempt was the buyer's fault. Confirm. |
 | G12 | Cancelling a shipment (seller rejects after booking, buyer cancels, pickup failed for good): no `CANCELLED` shipment state among the story's 18. | Add `CANCELLED` and the partner cancel call in Sprint 7 (US-058, US-059); until then support handles these cases manually. Confirm. |
 | G13 | US-060 (logistics partner app) and US-034 (reverse logistics) were re-scoped into US-122 in 0.3. | US-060 not needed with Shiprocket couriers (drop or park); US-034 uses the partner's return order API in Sprint 7. Confirm. |

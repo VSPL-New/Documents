@@ -1377,6 +1377,8 @@
 
 ### US-028: Item Pickup by Logistics Partner
 > **Update (2026-10-25, Shiprocket):** The logistics partner is Shiprocket (US-122). Scope to be revisited inside US-122 (open item 7).
+
+> **Built (2026-11-29, Sprint 6 LLD Part F, F.5):** Re-scoped to Shiprocket: the courier works in its own system and its scans reach ValueX as events, so there is no courier app (US-060). A "Picked Up" scan moves the shipment and the order to picked up and sends the seller a receipt ("Picked up by {courier}, AWB {awb}", order number and time). A "Pickup Exception" stores the courier's reason and sorts it: seller not available, item not ready or any other reason reschedules the pickup on its own to the next working day in the same slot while reschedules remain (2 in all, shared with the seller's own), and the seller is told "Seller not available. Rescheduling pickup" with the new date; after the last reschedule, or for an item mismatch or a package too large, support is alerted ("Item doesn't match order. Escalating to support"). A "Picked Up" scan after a failure is still accepted. Photo proof, seller signature and the ±30 minute grace are not built: Shiprocket gives none of them, and the seller's packing photos and the courier's scan time are the evidence (decided 2026-11-29). The app shows the two new messages in English until US-029 adds their Hindi text.
 **As a** logistics partner  
 **I want to** collect item from seller  
 **So that** I can ship it to buyer
