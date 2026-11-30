@@ -156,6 +156,9 @@ Environment: `valuex.checkout.enabled` (`CHECKOUT_ENABLED`) already exists; it i
 | `ERROR_MAX_RETRIES` | 409 | Maximum retry attempts reached. Please try again later | US-075 |
 | `ERROR_RETRY_EXPIRED` | 409 | Retry window expired. Please create new order | US-075 |
 | `ERROR_ORDER_NOT_FOUND` | 404 | This order was not found | US-023, US-070 |
+| `ERROR_ESCROW_NOT_FOUND` | 404 | This escrow was not found | US-091 (internal, no API yet) |
+| `ERROR_ESCROW_AMOUNT` | 422 | Invalid escrow amount (the message says what is wrong) | US-091 (internal) |
+| `ERROR_ESCROW_ADMIN_REQUIRED` | 403 | This action needs an administrator | US-091 (internal) |
 | `ERROR_FEE_CALCULATION` | 500 | Unable to calculate fee. Transaction on hold | US-025 |
 | `ERROR_INVALID_ACCOUNT`, `ERROR_NAME_MISMATCH`, `ERROR_INVALID_UPI`, `ERROR_PENDING_PAYOUT` | 422/409 | as in US-072 | US-072 |
 | `ERROR_LOADING_ORDERS`, `ERROR_LOADING_TRANSACTIONS`, `ERROR_EXPORT_FAILED` | 500 | as in US-070, US-071 | US-070, US-071 |
@@ -479,7 +482,7 @@ CREATE TABLE order_status_history (
 CREATE INDEX idx_osh_order ON order_status_history (order_id, changed_at);
 ```
 
-`order_status_history` is insert-only (no update or delete), like the escrow ledger.
+`order_status_history` is insert-only (no update or delete), like the escrow ledger. **(as built, V51)** The database guard comes with US-091's migration: V45 only documented the rule, so `trg_osh_immutable` is added there (D.5).
 
 **(as built, V45)** Differences from the SQL above:
 - `orders.checkout_id` is `UUID NOT NULL` **without** the foreign key, because `checkouts` does not exist yet. US-021's checkouts migration adds `fk_orders_checkout` (plan gap G2). It fails if orphan orders exist, so dev seed orders must be cleared first. An index `idx_orders_checkout` is created now.
@@ -537,6 +540,8 @@ Escrow held until `COMPLETED` or `DISPUTE_RAISED` (Sprint 6 and 8); auto-complet
 ## D.1 Scope
 
 `PaymentState` already has the 14 states and a `payments.status` CHECK (V19). Sprint 5 adds the **escrow** tables and ties escrow states to payment states, with an immutable ledger.
+
+Plan: `Documents/US-Implementation-Plans/US-091-Implementation-Plan.md`. Backend branch `feature/US-091-escrow-lifecycle`, migration `V51__escrow.sql`. Built separately from US-021, as US-090 was. No API, no escrow is created here: US-021 calls `EscrowService.create` when an order is paid. **As built** differences from the text below are in D.5.
 
 ## D.2 Data Model
 
@@ -613,6 +618,32 @@ The payment row is **one per checkout**; its status follows the gateway. Each es
 `ESCROW_HELD` is the default after payment. `RELEASED_TO_SELLER` only after buyer confirmation or the 7-day auto-release (Sprint 6). `ADMIN_HOLD` during disputes. `PARTIAL_RELEASE` needs admin approval (Sprint 8). Every state change writes a ledger row or a history row (immutable, auditable). Refund timeline text 5 to 7 business days and payout 2 to 3 business days are shown by the app as help text only.
 
 `EscrowService` (package `escrow.application.service`): `create(OrderCreatedContext)` (inside order creation), `ledger(escrowId, type, amount, reference)`, `transition(escrowId, trigger)`; the account row is locked for update on every change. The sum of ledger entries is checked by a reconciliation query run in tests and by an hourly metric `escrow.ledger_mismatch` (must be 0).
+
+## D.5 As built (2026-11-30, US-091)
+
+Built on `feature/US-091-escrow-lifecycle` (worktree `wt/US-091-backend`), migration `V51__escrow.sql`. Differences from D.1 to D.4:
+
+**Schema**
+- **`escrow_status_history` is added** (not in D.2): insert-only, one row per state change with the trigger, actor and time, like the order, listing and shipment histories. Several moves (release request, refund review) have no ledger entry type, and the `StateMachine` standard requires a history row per transition (plan G1).
+- **`trg_osh_immutable` is now real.** V45 said `order_status_history` was insert-only but nothing enforced it, and V46 attached the guard only to `shipment_status_history`. V51 adds `trg_osh_immutable` on `order_status_history`, `trg_escrow_ledger_immutable` on `escrow_ledger` and `trg_esh_immutable` on `escrow_status_history`, all using `forbid_ledger_change()` from V46 (not redefined). From V51 on, any code that updates or deletes an order history row fails (plan G2).
+- CHECK constraints were added: `chk_escrow_status` (the 10 `EscrowState` names), `chk_escrow_amounts` (`amount > 0`, fees not negative, `fee_amount + fee_tax_amount <= amount`), `chk_escrow_fee_percent` (0 to 100), `chk_escrow_ledger_type`, `chk_esh_actor_type`. `chk_escrow_ledger_amount` is `amount >= 0` as in D.2. Indexes `idx_escrow_seller` and `idx_esh_escrow` were added; ids use `gen_random_uuid()`. `provider` and `provider_reference` (D.2a) are part of the first version of the table.
+
+**Service (`com.valuex.escrow.application.service.EscrowService`)**
+- `create(CreateEscrowCommand, EscrowActor)` inserts the account as `ESCROW_CREATED`, then applies `HOLD` in the same transaction. That writes two history rows (`CREATE`, `HOLD`), one `DEPOSIT` ledger row (the full amount, reference = payment id) and events `EscrowCreatedEvent` and two `EscrowStatusChangedEvent` (the first has no previous state). It is **idempotent per order**: a second call returns the existing account and writes nothing. Two calls at the same moment make the second fail on the unique `order_id`; US-021's listener must treat that as "already created".
+- `transition(EscrowMove, EscrowActor)` locks the account, resolves the trigger through `EscrowStateMachine`, writes one history row and the ledger rows, and publishes `EscrowStatusChangedEvent`. There is **no separate `ledger(...)` method** (D.4): the money of a move travels as lines on the move (`EscrowMove.lines`).
+- **Ledger lines by trigger:** `HOLD` writes a `DEPOSIT` of the account amount; `ADMIN_HOLD` and `RELEASE_HOLD` write an `ADMIN_HOLD` or `ADMIN_UNHOLD` marker of amount 0; `RELEASE` and `PARTIAL_RELEASE` take `RELEASE` lines and optional `FEE` lines (at least one `RELEASE`); `PROCESS_REFUND` takes `REFUND` lines; every other trigger takes none. A `RELEASE` or `PROCESS_REFUND` must add up exactly to the amount still held; a `PARTIAL_RELEASE` must leave part of it held. Anything else is `ERROR_ESCROW_AMOUNT` (422) and nothing is written. `FEE` lines are accepted but written by US-024 and US-025, not by this story (plan G3).
+- **Who may move it (plan G5):** `PARTIAL_RELEASE`, `ADMIN_HOLD`, `RELEASE_HOLD`, `APPROVE_REFUND` and `REJECT_REFUND` need an `ADMIN` actor, otherwise `ERROR_ESCROW_ADMIN_REQUIRED` (403). `RELEASE` and the other moves are not restricted here: US-024 decides buyer confirmation versus auto-release.
+- The fee fields (`fee_amount`, `fee_tax_amount`, `fee_percent_snapshot`) are inputs of `create`, checked but not calculated; US-021 gets them from the fee calculator of US-025 (plan G7).
+
+**Provider port (plan G6):** `EscrowProviderPort` has `providerName()` and `hold(HoldRequest)` only. `release` and `refund` are added by US-024 and US-035 when they have callers. `InternalEscrowAdapter` (`valuex.escrow.provider=internal`, the default, env `ESCROW_PROVIDER`) records nothing outside the database. Any other value fails startup with `Unknown escrow provider`.
+
+**State machine:** unchanged from the Sprint 0 skeleton (12 moves, now with named trigger constants). Missing moves for Sprints 7 and 8 (a refund review straight from `ESCROW_HELD`, an exit from `REFUND_REJECTED`) are left to those sprints' designs (plan G4). `PaymentStateMachine` still holds its own copy of the escrow moves from US-117; nothing calls them, and a checkout payment stays `PAYMENT_SUCCESS` (plan G8).
+
+**Ledger check (plan G3):** balance = `DEPOSIT` minus `RELEASE`, `FEE` and `REFUND`; admin markers move nothing. An account is a **mismatch** when its balance does not fit its state: the full amount in `ESCROW_HELD`, `RELEASE_PENDING`, `ADMIN_HOLD`, `REFUND_REVIEW`, `REFUND_APPROVED` and `REFUND_REJECTED`; 0 in `ESCROW_CREATED`, `RELEASED_TO_SELLER` and `REFUND_PROCESSED`; more than 0 and less than the amount in `PARTIAL_RELEASE`. `EscrowLedgerReconciliationJob` runs hourly (`valuex.escrow.reconciliation.interval-ms`) and sets the gauge `escrow.ledger_mismatch`, which must be 0. A full release must therefore write its `RELEASE` and `FEE` lines in the same move, so no committed state shows a balance left over.
+
+**Events:** `EscrowCreatedEvent` (`ESCROW_CREATED`) and `EscrowStatusChangedEvent` (`ESCROW_STATUS_CHANGED`) carry the escrow, order, payment and seller ids. No listener is added here: US-071 (transactions) and US-024 (release) are the consumers.
+
+**Hand-offs:** US-021 calls `EscrowService.create` inside the order-creation transaction, with the fee values from US-025. US-024 and US-025 write the `RELEASE` and `FEE` lines of a release in one move. Sprint 7 adds the refund triggers' callers and any missing moves. A real escrow provider needs a new adapter and, if it also collects the buyer's money, a review of the checkout payment flow (G9a).
 
 ---
 
@@ -1032,7 +1063,7 @@ Coverage target above 90% for new and changed code in each story (CLAUDE.md rule
 | G6 (Decided 2026-11-20) | Pickup hours and "too far for self-pickup". | No distance rule: the buyer alone decides; self-pickup from any city or state and delivery at any distance. No pickup hours shown (no data). |
 | G7 (Decided 2026-11-20) | Address search and validation provider. | MapmyIndia APIs later, as a new adapter behind the address provider; until then the US-108 component. |
 | G8 (Confirmed 2026-11-20) | "Pending Pickup Payment" is not an `OrderState`. | Presentation of `PAY_AT_PICKUP` (Part C). Confirm. |
-| G9 (Decided 2026-11-20) | Where escrow money is held. | A third-party escrow provider, not chosen yet: `EscrowProviderPort` with an `internal` adapter now (D.2a). Payment keeps `PAYMENT_SUCCESS`; escrow states live on the escrow account. Open risk G9a: the provider may also change how the buyer pays. |
+| G9 (Decided 2026-11-20) | Where escrow money is held. | A third-party escrow provider, not chosen yet: `EscrowProviderPort` with an `internal` adapter now (D.2a). Payment keeps `PAYMENT_SUCCESS`; escrow states live on the escrow account. Open risk G9a: the provider may also change how the buyer pays. **Built 2026-11-30:** the port has `hold` only for now (D.5). |
 | G10 (Confirmed 2026-11-20) | HLD endpoint names `/payments/initiate` and `/payments/{id}/retry`. | Replace with `POST /checkouts/{id}/payment`; update the HLD. Confirm. |
 | G11 (Confirmed 2026-11-20) | No-show on pay-at-pickup. | Auto-cancel after 48 hours (setting). Confirm. |
 | G12 (Confirmed 2026-11-20) | US-070 says "seller/buyer name"; the seller list is US-112 (Sprint 6). | Buyer list now. Confirm. |

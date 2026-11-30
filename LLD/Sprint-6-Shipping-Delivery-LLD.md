@@ -925,7 +925,7 @@ This is a hand-off to US-021, which is not built yet; until then the US-092 test
 
 Built on `feature/US-092-shipping-lifecycle` ([plan](../US-Implementation-Plans/US-092-Implementation-Plan.md)). Differences from B.2 to B.5:
 
-- **Migration `V46__shipments.sql`** creates `forbid_ledger_change()` with `CREATE OR REPLACE` (US-091 is not built; its ledger migration must also use `CREATE OR REPLACE`). The function raises `<table> is insert-only`.
+- **Migration `V46__shipments.sql`** creates `forbid_ledger_change()` with `CREATE OR REPLACE` (US-091 is not built; its ledger migration must also use `CREATE OR REPLACE`). The function raises `<table> is insert-only`. **Update (2026-11-30):** US-091 is built; `V51__escrow.sql` reuses the function without redefining it, and also attaches it to `order_status_history`.
 - **`advanceTo` forward triggers** are `ASSIGN`, `CONFIRM_PICKUP`, `IN_TRANSIT`, `RESUME`, `OUT_FOR_DELIVERY`, `RETRY_DELIVERY`, `DELIVER`. `RESUME` and `RETRY_DELIVERY` are added (decision 2026-11-27), so a "delivered" scan after a failed attempt, or a transit scan after a delay, is not ignored.
 - **Timestamps of inferred steps:** each step is kept 1 microsecond after the previous one (the first step takes the partner's time), so the timeline order never depends on row ids. A courier event older than the shipment's last change is placed 1 microsecond after it.
 - **`OrderFulfilmentPort`** (in `shipping.application.port`) has `move` and `parties(orderId)`; the buyer and seller ids are read once per call for the events. Implemented by `order.infrastructure.shipping.OrderFulfilmentAdapter`.
