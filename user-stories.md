@@ -4002,6 +4002,8 @@
 - Refund timeline: 5-7 business days
 - Seller payout timeline: 2-3 business days after release
 
+> **Built (2026-11-30, Sprint 5 LLD Part D, D.5):** backend only. The escrow tables (`escrow_accounts`, the insert-only `escrow_ledger` and `escrow_status_history`), the escrow state machine and `EscrowService`, the only code that creates an escrow account or changes its state, writing a history row, the ledger rows of the money that moves, and an event for each move. The database refuses updates and deletes on the ledger and both histories; `order_status_history` is now protected too. An hourly check sets the gauge `escrow.ledger_mismatch`, which must be 0. The payment states were already built with US-117. **Not built here:** creating escrow when an order is paid (US-021), the fee calculation (US-025), release after buyer confirmation or after 7 days (US-024), refund and cancellation (Sprint 7), admin hold and partial release screens (Sprint 8), and a real third-party escrow provider (only the `internal` one exists). Plan: `Documents/US-Implementation-Plans/US-091-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-091-Testing-Guide.md`.
+
 ---
 
 ### US-092: Lifecycle State - Shipping
