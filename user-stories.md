@@ -1416,6 +1416,21 @@
 
 ### US-029: Shipment Tracking
 > **Update (2026-10-25, Shiprocket):** Tracking comes from Shiprocket webhooks (raw events stored first) with polling as a fallback (US-122).
+
+> **Built (2026-11-30, Sprint 6 LLD Part G, G.8):**
+> - **Tracking page.** The buyer and the seller see the order's tracking page. It shows:
+>   - the steps picked up from seller, at logistics hub, in transit, out for delivery and delivered, each with time and place;
+>   - the estimated delivery date (the courier's estimate, else the date quoted at checkout);
+>   - the courier and the tracking number (AWB). The courier's tracking link is copied to open in a browser.
+> - **Buyer messages.** The buyer gets one message each for picked up, in transit, out for delivery and delivered. A hub scan sends no message.
+> - **No courier scan for 24 hours.** The app shows "Tracking not updated. We're investigating". An item in transit is marked delayed, the buyer is told once, and support is alerted once.
+> - **No scan for 7 days.** Support is asked to confirm with the courier that the item is not lost.
+> - **Lost item.** When the courier or support reports the item lost, both parties are told "Item cannot be located. Dispute process initiated".
+> - **Contact support** says "Coming soon" until the support module (Sprint 11).
+> - **Not built here:**
+>   - the delivery-attempt notification and reschedule (US-032);
+>   - the refund after a loss (needs escrow, US-091);
+>   - the tracking card on the order details page (US-023). Until then the buyer opens tracking from the notifications.
 **As a** buyer  
 **I want to** track my shipment in real-time  
 **So that** I know where my item is
