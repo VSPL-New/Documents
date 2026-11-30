@@ -524,16 +524,21 @@ POST /api/v1/seller/orders/{orderId}/start-packing
 ## Initiate Payment
 
 ```http
-POST /api/v1/payments/initiate
+POST /api/v1/checkouts
+POST /api/v1/checkouts/{id}/payment
 ```
+
+> **Updated (2026-11-30, US-021):** replaces `POST /api/v1/payments/initiate`. The checkout is started with `POST /checkouts`, and the gateway payment for it is created with `POST /checkouts/{id}/payment`.
 
 ---
 
 ## Retry Payment
 
 ```http
-POST /api/v1/payments/{id}/retry
+POST /api/v1/checkouts/{id}/payment
 ```
+
+> **Updated (2026-11-30, US-021):** replaces `POST /api/v1/payments/{id}/retry`. The same call creates a new gateway payment for the same checkout until its deadline (attempt limit: US-075).
 
 ---
 

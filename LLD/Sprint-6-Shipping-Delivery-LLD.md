@@ -921,7 +921,7 @@ Order triggers fired by a shipment change (the order machine already has them, e
 - `DELIVERY`: status `SHIPPING_REQUIRED`, `quoted_cost = orders.shipping_amount`, `eta` = the cart line's quoted date, `declared_value = orders.item_amount`, package size and weight copied from the listing (US-122), partner = the configured provider.
 - `SELF_PICKUP`: status `SHIPPING_NOT_REQUIRED`, nothing else.
 
-This is a hand-off to US-021, which is not built yet; until then the US-092 tests create shipments directly.
+**Closed by US-021 (2026-11-30):** `OrderCreationService.create` calls `ShipmentCreationPort.createFor` in the order transaction, with the cart line's quoted cost, eta, `listingId` and courier (Sprint 5 LLD E.8). The US-092 tests still create shipments directly.
 
 ## B.6 Testing
 
@@ -1237,7 +1237,7 @@ Built on `feature/US-122-shiprocket-delivery` in valuex-backend and valuex-mobil
 | C.3 dev simulation | `DevShipmentSimulationController` (dev and test profiles only): `POST /api/v1/dev/shipments/{id}/schedule-and-book` (removed by US-027, E.8), `POST /api/v1/dev/logistics/{awb}/events`, `GET /api/v1/dev/shipments/{id}`. `DevOrderSimulationController` adds `POST /api/v1/dev/orders {cartItemId}` so a delivery order and its shipment can be made without US-021 and the payment gateway (decision of 2026-11-28: sprint 5 pieces that are not built are mocked). |
 
 **Not covered by US-122 (hand-offs).**
-- US-021 (order creation) must call `ShipmentCreationPort` with the cart line's courier; `ShipmentCreationRequest` already carries `listingId`, `courierId` and `courierName`, and `DevOrderSimulationService` shows the call.
+- US-021 (order creation) must call `ShipmentCreationPort` with the cart line's courier; `ShipmentCreationRequest` already carries `listingId`, `courierId` and `courierName`, and `DevOrderSimulationService` shows the call. **Closed by US-021 (2026-11-30):** `OrderCreationService` makes the call in the order transaction; `DevOrderSimulationService` now creates a real settled checkout so it still works with `fk_orders_checkout`.
 - US-027 calls `ShipmentPickupScheduler` and must collect the seller's consent for `pickup_locations.consent_at` (the dev path writes it as given).
 - US-028, US-029 and US-032 read the shipment states written by `ShipmentEventProcessor`; the NDR action call (`deliveryAction`) and the pickup-failure handling of F.2 are theirs.
 - Cancelling a partner shipment stays in Sprint 7 (G12).

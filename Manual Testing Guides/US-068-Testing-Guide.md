@@ -16,9 +16,9 @@ that hides a held listing. Backend and mobile.
 > **Not in this story (Sprint 5):** the checkout screens. With `CHECKOUT_ENABLED` off, buyers see
 > "Coming soon" on Buy Now and the endpoint answers 503; with it on, a successful tap reserves the listing. **Since
 > US-019** the app then adds the reservation to the cart and opens the Cart ("Reserved for you and added to your
-> cart"); the old text "Reserved for you. Checkout is coming soon" is gone and "Proceed to checkout" is disabled until
-> US-021. The `ReservationTimer` is built and tested
-> but is shown on no screen until the Sprint 5 checkout. Quantity above 1 is not handled (the whole listing is held).
+> cart"); the old text "Reserved for you. Checkout is coming soon" is gone and "Proceed to checkout" was disabled until
+> US-021. **Since US-021 (2026-11-30)** Buy Now adds the item and opens the checkout review step with that line selected, and the
+> `ReservationTimer` is shown on the checkout summary. Quantity above 1 is not handled (the whole listing is held).
 
 | Setting | Value |
 |---|---|

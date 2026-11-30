@@ -11,6 +11,8 @@ the cart (Home, Saved items). Backend and mobile.
 > `CART_ITEM_TTL_HOURS` 24); the `cart` capability on the listing page with the new reason `NEGOTIATION_REQUIRED`; the
 > expiry job (every 5 minutes, `valuex.cart.expiry-interval-ms`); the app's Cart screen (`/cart`), the Add to Cart
 > button on the listing page and in Saved items, the Home cart icon and badge, and the Buy Now hand-off.
+> **Update (2026-11-30, US-021 built):** "Proceed to checkout" is now enabled when at least one line is ready, the caption is gone, and it opens checkout (see `US-021-Testing-Guide.md`). The expectations G2 below describe the state before US-021.
+>
 > **Not in this story:** "Proceed to checkout" (it is shown **disabled**, with "Checkout is coming soon"; US-021), choosing
 > delivery per item (built later by US-020, see US-020-Testing-Guide.md; until a choice is made each line still says "Choose at checkout"), paying, orders. The cart **ships dark**: with
 > `CHECKOUT_ENABLED=false` (default) Add to Cart shows "Coming soon" and `POST /cart/items` answers 503; sections D

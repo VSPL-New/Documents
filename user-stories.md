@@ -1129,6 +1129,8 @@
 - `ERROR_GATEWAY_UNAVAILABLE`: "Payment service temporarily unavailable"
 - `ERROR_INSUFFICIENT_BALANCE`: "Payment failed due to insufficient funds"
 
+> **Built (2026-11-30, Sprint 5 LLD Part E, E.8):** backend and mobile. The buyer reviews the chosen cart lines (item price, shipping, platform fee shown only when above 0, total), ticks the terms and starts a checkout with a 15-minute timer, pays once through the gateway, and on success the server creates one order and one escrow per item (and the shipment of a delivery item), consumes the price agreement, marks the listing sold, removes the paid lines from the cart, tells each seller (`NEW_ORDER`) and the buyer (`ORDER_PLACED`), and the app shows the order confirmation. A failed payment keeps the cart and allows paying again until the deadline; an expired checkout leaves the cart untouched and says "Payment timed out. Your cart is still saved"; a payment that arrives late is refunded; one item that cannot be ordered is retried and then refunded alone. Buy Now now adds the item and opens checkout, and `valuex.checkout.enabled` is on in the dev and test profiles. **Not built here:** Pay at Pickup (US-022: such a line is refused with `ERROR_CHECKOUT_PICKUP_PAYMENT`), the attempt limit and counter (US-075), order details and history (US-023, US-070), fee preview and fee deduction at release (US-025, US-024). Plan: `Documents/US-Implementation-Plans/US-021-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-021-Testing-Guide.md`.
+
 ---
 
 ### US-022: Self-Pickup Payment Options

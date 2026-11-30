@@ -534,10 +534,12 @@ The queue is a read model over `orders` and the US-090 lifecycle state. The serv
 ### APIs
 
 ```http
-POST /api/v1/payments/initiate
-POST /api/v1/payments/{id}/retry
+POST /api/v1/checkouts
+POST /api/v1/checkouts/{id}/payment
 POST /api/v1/webhooks/payment
 ```
+
+> **Updated (2026-11-30, US-021):** a payment here always belongs to a checkout, so `POST /payments/initiate` and `POST /payments/{id}/retry` became `POST /checkouts` (start) and `POST /checkouts/{id}/payment` (first try and every retry). See Sprint 5 LLD Part E.
 
 ---
 
