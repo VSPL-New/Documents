@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 6: Shipping & Delivery
 
-**Document Version:** 1.0 (2026-11-29). Design; Part B (US-092, see B.7), Part A (US-112, see A.12), Part D (US-026, see D.7), Part C (US-122, see C.14), Part E (US-027, see E.8) and Part F (US-028, see F.5) are built. Decisions marked **Proposed** need product-owner confirmation; they are collected in Part M.4.
+**Document Version:** 1.1 (2026-11-30). Design; Part B (US-092, see B.7), Part A (US-112, see A.12), Part D (US-026, see D.7), Part C (US-122, see C.14), Part E (US-027, see E.8), Part F (US-028, see F.5) and Part G (US-029, see G.8) are built. Decisions marked **Proposed** need product-owner confirmation; they are collected in Part M.4.
 **Product:** ValueX
 **Sprint:** Sprint 6 - Shipping & Delivery
 **Stories Covered:** US-092, US-122, US-112, US-026, US-027, US-028, US-029, US-032, US-030, US-031, US-024, US-085 (all twelve Sprint 6 stories)
@@ -21,6 +21,7 @@
 | 0.8 | 2026-11-28 | **US-122 built** (with the owner's two overrides: the buyer pays the courier rate plus an Admin markup, and the buyer picks the courier). C.14 records the as-built differences: migrations V48 and V49, the `stub`, `mock` and `shiprocket` providers, the packed size stored in four listing columns, the courier list and the markup on the delivery options, the courier choice on the cart line and the order, the substitute courier at booking, the event store and its jobs, the dev simulation endpoints, the mobile courier list and package fields, and the hand-offs to US-021, US-027 to US-029 and US-032 (the US-026 hand-off is closed: the listing's package is copied to the shipment at creation, so its packing page is prefilled). S5, S6, G4, C.4.1 and C.5 are corrected. G19 stays open until the API reference or a sandbox is available. |
 | 0.9 | 2026-11-29 | **US-027 built.** E.8 records the as-built differences: endpoints in the order module behind `PickupBookingPort`, the options and schedule shapes (availability per date, consent per address, the buyer's courier, schedule or reschedule mode), the courier check before the locks, shipment-then-order locking, `V50__pickup_scheduling.sql` (reschedule date and slot, `pickup_reminded_at`, the booking index, `PICKUP_DAYS_AHEAD`), the reschedule path that keeps the booked pickup until the courier accepts, `PickupSlaJob`, `SupportEscalationPort` as a log line and metric, the new `PICKUP_SCHEDULE_REMINDER` notification, the dev schedule-and-book stand-in removed, and the mobile screen and View Schedule sheet. G8 and G14 decided; hand-offs from A.12, D.7 and C.14 closed. |
 | 1.0 | 2026-11-29 | **US-028 built.** F.5 records the as-built differences: the courier's reason carried on partner events and written into the history note, `PickupFailureReason` keyword classes, `PickupExceptionHandler` called by the event processor (automatic reschedule to the next working day in the same slot, or support escalation), seller notifications `PICKUP_FAILED` and the new `PICKED_UP` receipt (0.5), `CONFIRM_PICKUP` also from `PICKUP_FAILED` and `PICKUP_RESCHEDULED` (B.3). G10 decided. No API or migration. |
+| 1.1 | 2026-11-30 | **US-029 built.** G.8 records the as-built differences. US-023 is not built, so US-029 also builds `BuyerOrderStatus`, the buyer `ORDER_STATUS_CHANGED` for the four shipping states, and the realtime `order.updated` (G.3 and G.6 assumed them). Other changes: `V52__shipment_tracking.sql` (two escalation markers, `eta_source`, the two settings); a scan that moves nothing still refreshes `last_event_at` and `eta`; `TrackingStaleJob`; admin lost and found endpoints; the tracking link is copied in the app, with no browser plug-in. Rows in 0.3, 0.5 and B.2 updated. |
 
 **Reference Documents:**
 - [Sprint-plan.md](../Sprint-plan.md) - Sprint 5 and Sprint 6 sections
@@ -124,9 +125,9 @@ The full shipment machine, its exceptions and the mapping to order triggers are 
 | `PICKUP_MAX_RESCHEDULES` | 2 | 0 to 5 | US-092, US-027, US-028 (seller reschedules and failed pickups together) |
 | `DELIVERY_MAX_ATTEMPTS` | 3 | 1 to 5 | US-092, US-032 |
 | `NDR_RESPONSE_HOURS` | 24 | 6 to 72 | US-032 |
-| `TRACKING_STALE_HOURS` | 24 | 6 to 96 | US-029, US-023 |
+| `TRACKING_STALE_HOURS` (built, US-029, `V52`) | 24 | 6 to 96 | US-029, US-023 |
 | `TRACKING_POLL_MINUTES` | 30 | 10 to 240 | US-029 polling fallback |
-| `LOST_INVESTIGATION_DAYS` | 7 | 1 to 30 | US-092 (in transit with no scan this long opens an investigation) |
+| `LOST_INVESTIGATION_DAYS` (built, US-029, `V52`) | 7 | 1 to 30 | US-092, US-029 (no scan this long: support is asked to confirm with the courier, G.8) |
 | `BUYER_CONFIRM_DAYS` | 7 | 1 to 30 | US-030, US-031, US-024 auto-confirmation |
 | `PAYOUT_SLA_HOURS` | 24 | 1 to 72 | US-024 |
 | `PAYOUT_SMS_THRESHOLD` | 5000 | 0 to 100000 | US-085 (gross amount above which an SMS is also sent) |
@@ -194,7 +195,8 @@ In-app and push notifications (type: recipient, title / body; English and Hindi 
 | `PICKUP_ESCALATED` | Seller | `ERROR_PICKUP_DELAYED` text | `orders` |
 | `PICKED_UP` (new, US-028 F.5) | Seller | Item picked up / Picked up by {courier}, AWB {awb}. Order {orderNumber}, {time} (the pickup receipt) | `orders` |
 | `SHIPMENT_BOOKING_FAILED` | Seller | `ERROR_SHIPMENT_CREATION_FAILED` text | `orders`, high |
-| `ORDER_STATUS_CHANGED` (US-023) | Buyer | per buyer status | `orders` |
+| `ORDER_STATUS_CHANGED` (US-023; built by US-029 for picked up, in transit, out for delivery and delivered, G.8) | Buyer | Order update / Your item has been picked up, is on its way, is out for delivery, has been delivered | `orders` |
+| `SHIPMENT_DELAYED` (new, US-029 G.8) | Buyer | Delivery delayed / `ERROR_SHIPMENT_EXCEPTION` text, once per delay | `orders` |
 | `DELIVERY_FAILED` | Buyer | `ERROR_DELIVERY_FAILED` text, "Reschedule" | `orders`, high |
 | `DELIVERY_RETURNING` | Buyer, Seller | `ERROR_MAX_ATTEMPTS_REACHED` text | `orders` |
 | `SHIPMENT_LOST` | Buyer, Seller | `ERROR_ITEM_LOST` text | `orders`, high |
@@ -808,6 +810,8 @@ ALTER TABLE order_status_history ADD CONSTRAINT chk_osh_actor_type
 ```
 
 A migration step creates a `SHIPPING_REQUIRED` or `SHIPPING_NOT_REQUIRED` shipment for every order that exists without one (dev seed orders), so the one-row rule holds from the start.
+
+US-029 (`V52`, G.8) adds `tracking_escalated_at`, `lost_escalated_at` and `eta_source` to `shipments`.
 
 Entities: `Shipment` (no status setter; `applyTrigger` only, like `Order`), `ShipmentStatusHistory` (`@Immutable`), `PackageDimensions` and `AddressSnapshot` (reused from `order.domain`) as embeddables or JSON.
 
@@ -1580,7 +1584,7 @@ Built on `feature/US-028-pickup-events` in valuex-backend ([plan](../US-Implemen
 
 **Hand-offs closed:** E.8 (US-028 calls `ShipmentPickupScheduler.reschedule` with the `SYSTEM` actor); C.14 / US-122 plan (pickup exception handling beyond the plain shipment move).
 
-**Left to other stories:** the app's English and Hindi text for `PICKUP_FAILED` and `PICKED_UP` (G2, with US-029); the buyer's status notifications (US-023); cancelling after a final failure (Sprint 7, G12).
+**Left to other stories:** the app's English and Hindi text for `PICKUP_FAILED` and `PICKED_UP` (G2, with US-029; **closed by US-029**, G.8); the buyer's status notifications (US-023; the four shipping states are built by US-029); cancelling after a final failure (Sprint 7, G12).
 
 ---
 
@@ -1657,6 +1661,38 @@ The buyer's `ORDER_STATUS_CHANGED` (US-023 listener) already covers picked up, i
 ## G.7 Tests
 
 Checkpoint building (inferred rows, hub labels, ordering by time then id), ETA source, every flag and action, notification once per state, stale job (poll first, delay, escalation once, suspected lost), admin lost and found endpoints (role checked). Mobile: timeline, banners, actions, realtime refresh.
+
+## G.8 As built (US-029, 2026-11-30)
+
+Built on `feature/US-029-shipment-tracking` in valuex-backend and valuex-mobile ([plan](../US-Implementation-Plans/US-029-Implementation-Plan.md), gaps G1 to G15 decided 2026-11-30). US-023 (order details) and US-070 (order list) are not built. US-029 therefore builds the pieces of theirs that tracking needs, and leaves the order details card to US-023.
+
+**Migration `V52__shipment_tracking.sql`:**
+- `shipments.tracking_escalated_at` and `shipments.lost_escalated_at` are the "once" markers. `escalated_at` stays the pickup SLA's marker.
+- `shipments.eta_source` (`PARTNER` or `QUOTE`, with a CHECK) records where the estimate came from. Existing rows are back-filled.
+- The settings `TRACKING_STALE_HOURS` and `LOST_INVESTIGATION_DAYS` are added.
+
+**Differences from G.1 to G.7:**
+
+| Design | As built |
+|---|---|
+| G.2 API, order module | `order.api.OrderTrackingController` → `OrderTrackingService` → `order.application.port.ShipmentTrackingPort`, implemented by `shipping.infrastructure.order.ShipmentTrackingAdapter` (same pattern as `PickupBookingPort`). The buyer or the seller may read it; anyone else, a missing order and a deleted order get `ERROR_ORDER_NOT_FOUND` 404. A self-pickup order gets `ERROR_ORDER_ACTION_NOT_ALLOWED` 409. Before pickup the answer is 200 with no checkpoints and `AWAITING_PICKUP`. |
+| G.2 checkpoints | History rows from `PICKED_UP` on map to `TrackingCheckpointCode`. `DELIVERY_RESCHEDULED` and `INVESTIGATION_OPENED` are not steps. A move caused by a hub scan (note containing "hub") shows as `AT_HUB`. Hub scans that moved nothing come from `shipment_events` whatever their outcome, each time shown once, sorted by time with the history order kept for ties. |
+| G.2 `buyerStatus` | `order.domain.BuyerOrderStatus.of(state, paymentOption)` implements the Sprint 5 H.1 mapping for every order state. States H.1 does not list: payment failed → `CANCELLED`, delivery failed → `OUT_FOR_DELIVERY`, return to seller → `RETURN`, shipment lost → `DISPUTE`. Pay-at-pickup before hand-over → `PENDING_PICKUP_PAYMENT`. US-023 reuses it. |
+| G.2 flags and actions | `stale` covers `PICKED_UP`, `IN_TRANSIT`, `SHIPMENT_DELAYED` and `OUT_FOR_DELIVERY`, measured from `last_event_at`, else the pickup time. `exception` is `ERROR_SHIPMENT_EXCEPTION` while delayed, failed or rescheduled, and `ERROR_ITEM_LOST` while lost or under investigation. `CONTACT_SUPPORT` is offered unless delivered or returned. `RESCHEDULE_DELIVERY` is left to US-032 (plan G3). |
+| G.2 `trackingUrl` | Configured by `valuex.shipping.shiprocket.tracking-url-template` (default `https://shiprocket.co/tracking/{awb}`; the format is still to be checked, G19). It is given only for `shiprocket` shipments with an AWB, and is null for `mock` and `stub`. |
+| G.5 freshness | `ShipmentEventProcessor` now records the scan time and `etd` for every resolved scan that moves nothing, unless the scan is older than the last one (plan G4). A newer scan clears `tracking_escalated_at`, so each new stall escalates once. |
+| G.5 `TrackingStaleJob` | Runs hourly (`valuex.shipping.job.tracking-stale-interval-ms`). Steps: (1) poll the silent moving shipments once, through `ShipmentTrackingPollJob.poll`; (2) `TrackingStaleQueryRepository.lockStale` with `SKIP LOCKED`: an `IN_TRANSIT` shipment gets `DELAY` (actor `SYSTEM`, note "no courier scan"); picked-up and out-for-delivery shipments get the alert only; `TRACKING_STALE` is raised once; (3) after `LOST_INVESTIGATION_DAYS`, `SUSPECTED_LOST` is raised once. Metric `shipping.tracking.stale{outcome}`. |
+| G.5 admin endpoints | `POST /api/v1/admin/shipments/{id}/report-lost` and `/found` (`ShipmentInvestigationService`, actor `ADMIN` with the admin's id, logged). A wrong state answers `INVALID_STATE_TRANSITION` 400, and an unknown shipment answers `SHIPMENT_NOT_FOUND` 404. The refund stays a published `ShipmentRefundRequestedEvent` with no listener (H.5 needs US-091). |
+| G.3 notifications | `TrackingNotificationListener` (after commit) sends three messages. **`ORDER_STATUS_CHANGED`** goes to the buyer for the order states `PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY` and `DELIVERED` only (title "Order update"; dedupe per order and state). **`SHIPMENT_DELAYED`** goes to the buyer once per delay. **`SHIPMENT_LOST`** goes to buyer and seller, at HIGH priority. Each opens `/orders/{id}/tracking`, and each has `PushPolicy` and `PushCopy` rows in English and Hindi. |
+| 0.5 realtime | `RealtimeEvents.ORDER_UPDATED` (`order.updated`) is sent by `OrderRealtimeListener` to buyer and seller on every shipment change. It carries `{orderId, shipmentState}`; there is no `orderState`, because the shipment event does not carry it and the app re-reads the API anyway. |
+| G.6 mobile | `TrackingScreen` (route `/orders/:orderId/tracking`) shows:<br>• header with order number and buyer status chip;<br>• stale banner, and exception or lost banner;<br>• estimate ("Estimated delivery" for the courier's, "Expected by" for the quote date);<br>• courier, and AWB with a copy button;<br>• attempt count after a failed delivery;<br>• timeline with time and place;<br>• Contact support, which shows "Coming soon" until Sprint 11 (plan G9).<br>It reloads on `order.updated` for its order, on resync and on pull to refresh. **"Open courier tracking page" copies the link instead** (decided 2026-11-30): `url_launcher` could not be fetched in the build environment. The screen opens from the new notifications and from the details button of a Shipped order in US-112; the buyer has no other entry until US-023 and US-070. |
+| — | The app's English and Hindi text for `PICKUP_FAILED` (per outcome) and `PICKED_UP` (the receipt) closes the US-028 G2 hand-off. `PICKED_` is added to the Orders tab prefixes, because `PICKED_UP` was falling into "Others". |
+
+**Not covered (hand-offs):**
+- **US-023:** the order details tracking card and `TRACK` action, and the buyer statuses other than the four shipping ones. Both can reuse `ShipmentTrackingPort`, `BuyerOrderStatus`, the listener and `order.updated`.
+- **US-032:** `DELIVERY_FAILED`, the NDR window and `RESCHEDULE_DELIVERY`.
+- **H.5:** the refund after a loss.
+- **Follow-up:** opening the courier page in a browser, once `url_launcher` can be added.
 
 ---
 
