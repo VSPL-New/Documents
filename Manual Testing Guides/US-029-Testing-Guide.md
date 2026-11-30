@@ -130,10 +130,13 @@ metric `support.escalation`. The stale job also counts `shipping.tracking.stale{
 - The steps, oldest first: "Picked up from seller · Pune", "In transit to destination", "Out for delivery",
   "Delivered", each with time in India time.
 - `buyerStatus` moves through `PICKED_UP`, `IN_TRANSIT`, `OUT_FOR_DELIVERY` and `DELIVERED`. The app's chip matches.
-- The buyer has exactly four `ORDER_STATUS_CHANGED` notifications. Title "Order update"; bodies "Your item has been
-  picked up", "Your item is on its way", "Your item is out for delivery", "Your item has been delivered". Deep link
-  `/orders/{id}/tracking`. The seller gets none of these.
-- Once delivered, `actions` is empty and the app shows no Contact support.
+- The buyer has exactly three `ORDER_STATUS_CHANGED` notifications. Title "Order update"; bodies "Your item has been
+  picked up", "Your item is on its way", "Your item is out for delivery". Deep link `/orders/{id}/tracking`. The
+  seller gets none of these.
+- On delivery the buyer gets `RECEIPT_PROOF_REQUESTED` ("Your item is delivered") instead of a fourth "Order update"
+  (US-030, plan G4; see the US-030 guide, TC-001).
+- Once delivered, the app shows no Contact support. For the buyer, `actions` is `["CONFIRM_RECEIPT"]` (US-030); for
+  the seller it is empty.
 
 ## TC-003 — Hub Scan While in Transit
 

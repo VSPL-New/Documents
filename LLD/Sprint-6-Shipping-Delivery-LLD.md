@@ -128,11 +128,12 @@ The full shipment machine, its exceptions and the mapping to order triggers are 
 | `TRACKING_STALE_HOURS` (built, US-029, `V52`) | 24 | 6 to 96 | US-029, US-023 |
 | `TRACKING_POLL_MINUTES` | 30 | 10 to 240 | US-029 polling fallback |
 | `LOST_INVESTIGATION_DAYS` (built, US-029, `V52`) | 7 | 1 to 30 | US-092, US-029 (no scan this long: support is asked to confirm with the courier, G.8) |
-| `BUYER_CONFIRM_DAYS` | 7 | 1 to 30 | US-030, US-031, US-024 auto-confirmation |
+| `BUYER_CONFIRM_DAYS` (built, US-030, `V53`) | 7 | 1 to 30 | US-030, US-031, US-024 auto-confirmation |
+| `BUYER_PROOF_PACKAGE_MAX`, `BUYER_PROOF_ITEM_MAX` (built, US-030, `V53`, plan G12) | 1, 2 | 1 to 2, 1 to 4 | US-030 (the three slots of Confirm Delivery) |
 | `PAYOUT_SLA_HOURS` | 24 | 1 to 72 | US-024 |
 | `PAYOUT_SMS_THRESHOLD` | 5000 | 0 to 100000 | US-085 (gross amount above which an SMS is also sent) |
 | `QUOTE_CACHE_MINUTES` | 30 | 5 to 240 | US-122 quote cache |
-| `SELF_PICKUP_CONFIRM_DAYS` | 7 | 1 to 30 | Part J (self-pickup auto-confirmation after the seller marks the item handed over) |
+| `SELF_PICKUP_CONFIRM_DAYS` (built, US-030, `V53`) | 7 | 1 to 30 | Part J (self-pickup auto-confirmation after the seller marks the item handed over) |
 
 Environment and properties: `valuex.shipping.provider` (`stub` | `mock` | `shiprocket`, env `SHIPPING_PROVIDER`; `stub` is the Sprint 5 quote-only adapter and refuses bookings), `valuex.shipping.shiprocket.*` (C.5), `valuex.payout.provider` (`mock` until a payout provider is chosen, K.3).
 
@@ -200,7 +201,7 @@ In-app and push notifications (type: recipient, title / body; English and Hindi 
 | `DELIVERY_FAILED` | Buyer | `ERROR_DELIVERY_FAILED` text, "Reschedule" | `orders`, high |
 | `DELIVERY_RETURNING` | Buyer, Seller | `ERROR_MAX_ATTEMPTS_REACHED` text | `orders` |
 | `SHIPMENT_LOST` | Buyer, Seller | `ERROR_ITEM_LOST` text | `orders`, high |
-| `RECEIPT_PROOF_REQUESTED` | Buyer | Your item is delivered / Check it and confirm within 7 days | `orders` |
+| `RECEIPT_PROOF_REQUESTED` (built, US-030 I.7; replaces US-029's "delivered" `ORDER_STATUS_CHANGED`) | Buyer | Your item is delivered / Check it and confirm within {days} days | `orders` |
 | `ORDER_AUTO_CONFIRMED` | Buyer, Seller | `AUTO_RELEASE_NOTIFICATION` text | `orders` |
 | `PAYMENT_RELEASED` | Seller | US-085 content | `payments`, high |
 | `PAYOUT_COMPLETED`, `PAYOUT_DELAYED`, `PAYOUT_METHOD_REQUIRED` | Seller | US-085 texts | `payments` |
@@ -1357,7 +1358,7 @@ The design above stands, with these differences ([plan](../US-Implementation-Pla
 **Photo size check (plan G3):**
 - Media no longer rejects packing uploads under 480 px: `minSideFor` gives `SELLER_PRE_SHIPMENT_EVIDENCE` 1 px, like chat pictures.
 - The order module checks `PROOF_MIN_PIXELS` against the size as uploaded, and answers `WARNING_IMAGE_QUALITY_LOW`.
-- `BUYER_DELIVERY_EVIDENCE` keeps the media check until US-030.
+- `BUYER_DELIVERY_EVIDENCE` keeps the media check until US-030. (Done in US-030: 1 px in media, `PROOF_MIN_PIXELS` in the order module, I.7.)
 
 **Cleaning:**
 - `OrderEvidenceAdapter` (in `media.infrastructure.order`) replaces an attached photo with a clean JPEG, at most 1600 px on its longest side (`zoom-px`), without metadata.
@@ -1407,7 +1408,7 @@ The design above stands, with these differences ([plan](../US-Implementation-Pla
 | US-122 | Package prefill from the listing; renumber `V47` if US-026 merges first |
 | US-023 | `sellerProofs` on the buyer's order details |
 | US-027 | Schedule Pickup after packing |
-| US-030 | Buyer receipt photos (`order_proofs` rows with party `BUYER`; the minimum size of `BUYER_DELIVERY_EVIDENCE`) |
+| US-030 | Buyer receipt photos (`order_proofs` rows with party `BUYER`; the minimum size of `BUYER_DELIVERY_EVIDENCE`). **Done (I.7).** |
 | US-031 / US-024 | Retention date of the photos |
 
 ---
@@ -1814,6 +1815,33 @@ Errors: order not in `BUYER_PROOF_PENDING` or `BUYER_CONFIRMATION_PENDING` → `
 ## I.6 Tests
 
 Proof rules (as Part D for the buyer), first photo moves the order once, photos frozen on confirmation, seller sees them only after confirmation, `confirm_by` set for delivery and self-pickup.
+
+## I.7 As built (US-030, 2026-11-30)
+
+Built on `feature/US-030-buyer-receipt-proof` in valuex-backend and valuex-mobile ([plan](../US-Implementation-Plans/US-030-Implementation-Plan.md), gaps G1 to G15 decided 2026-11-30).
+
+**Migration `V53__buyer_receipt.sql`:**
+- `orders.confirm_by` and the partial index `idx_orders_confirm_due`, as in I.2.
+- Orders already waiting for the buyer are back-filled: the time they entered `BUYER_PROOF_PENDING` plus 7 days (plan G9).
+- The settings `BUYER_CONFIRM_DAYS`, `SELF_PICKUP_CONFIRM_DAYS`, `BUYER_PROOF_PACKAGE_MAX` (1, from 1 to 2) and `BUYER_PROOF_ITEM_MAX` (2, from 1 to 4) are added.
+
+**Differences from I.2 to I.5:**
+
+| Design | As built |
+|---|---|
+| I.2 `confirm_by` | Set in `OrderTransitionService.move` whenever the order enters `BUYER_PROOF_PENDING`, through `ReceiptWindowPolicy` (delivery mode picks the setting; plan G1). The courier path (`ShipmentOrderMapping`) and the hand-over (`SellerOrderQueueService`) are unchanged. `OrderStatusChangedEvent` now carries `confirmBy`. |
+| I.2 photo limit `PROOF_MAX_IMAGES` | That setting was replaced in US-026 (D.7). The buyer has its own per-kind maxima: `PACKAGE_RECEIVED` up to `BUYER_PROOF_PACKAGE_MAX` (1) and `ITEM_RECEIVED` up to `BUYER_PROOF_ITEM_MAX` (2), the three slots of the Make screen (plan G12). There is no minimum. `ERROR_PROOF_LIMIT` says "You can add up to 1 package photo" or "…2 item photos". |
+| I.2 media | `minSideFor` gives `BUYER_DELIVERY_EVIDENCE` 1 px, like packing photos; the order module checks `PROOF_MIN_PIXELS` (`WARNING_IMAGE_QUALITY_LOW`). `OrderEvidencePort.accept` takes an `EvidencePurpose` (`PACKING`, `RECEIPT`); `OrderEvidenceAdapter` checks that purpose, cleans under `buyer_delivery_evidence/{uploader}/`, and links and discards both purposes. |
+| I.3 API | `order.api.ReceiptController` → `ReceiptService`. `GET /receipt` answers `{ orderId, orderNumber, itemTitle, itemAmount, deliveryMode, paymentOption, confirmBy, proofs, sellerProofs, rules: { packageMax, itemMax, minPixels }, actions }`; `paymentOption` lets the app leave out the escrow line for Pay at Pickup. It is allowed in `BUYER_PROOF_PENDING`, `BUYER_CONFIRMATION_PENDING` and `COMPLETED` (read-only, `actions: []`); earlier states answer 409 (plan G7). Only the buyer; anyone else gets 404. Attaching the same photo again answers with the same draft; a photo used elsewhere, a seller kind or another purpose answers `ERROR_VALIDATION`. `DELETE` answers 204 when already gone and 409 for a submitted photo; removing the last photo does not move the order back. Each change locks the order with `findByIdAndBuyerIdForUpdate`. The rules shared with packing are in `ProofRules`. Metrics `buyer.orders.receipt.{view,attach,remove}{result}`. |
+| 0.5 notifications | `RECEIPT_PROOF_REQUESTED` is sent by `TrackingNotificationListener` on entering `BUYER_PROOF_PENDING`: "Your item is delivered / Check it and confirm within {days} days", `params` `days` and `confirmBy`, deep link `/orders/{id}/receipt`, dedupe per order, `PushPolicy` `orders` and `PushCopy` in English and Hindi. US-029's `ORDER_STATUS_CHANGED` for `DELIVERED` is no longer sent, so the buyer gets one message on delivery (plan G4). |
+| G.2 tracking actions | `OrderTrackingService` adds `CONFIRM_RECEIPT` for the buyer (not the seller) while the order is `BUYER_PROOF_PENDING` or `BUYER_CONFIRMATION_PENDING`. The app shows a green **Confirm Delivery** button for it (plan G8). |
+| I.5 mobile | `ReceiptScreen` (route `/orders/:orderId/receipt`) follows the Make "Confirm Delivery" screen (plan G10):<br>• header "Confirm Delivery" / "Upload proof images";<br>• order card with the confirm-by date (G15);<br>• the checklist card;<br>• three fixed slots, slot 1 for the package and slots 2 and 3 for the item (G12), with upload, retry, remove and the time added;<br>• "n/3 photos uploaded";<br>• a collapsed "Seller's packing photos" row (G15);<br>• **Confirm & Release Payment**, always enabled (G13), "coming soon" until US-031 (G2);<br>• the amber warning card with **Report a problem** and the `WARNING_ITEM_MISMATCH` text, "coming soon" (G5, G14);<br>• the escrow note, without the payment line for Pay at Pickup.<br>It opens from the notification and from Track order. The media upload steps moved to `data/evidence_upload.dart`, shared with packing. `SELLER_ORDERS=mock` uses `MockReceiptRepository`. `RECEIPT_` is added to the Orders tab prefixes. |
+
+**Hand-offs:**
+- **US-031:** confirming, freezing the buyer's photos (`OrderProof.submit`), the seller's view of them after confirmation, and the auto-confirmation job on `idx_orders_confirm_due`; replace the "coming soon" on **Confirm & Release Payment**.
+- **US-031 / US-024:** the photos' retention date.
+- **Sprint 8 / 11:** **Report a problem** (dispute or support).
+- **US-023 / US-070:** the order details action `CONFIRM_RECEIPT` and the **Confirm Delivery** button of the Make "My Orders" card, linking to `/orders/{id}/receipt`.
 
 ---
 

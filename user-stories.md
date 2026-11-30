@@ -1472,6 +1472,18 @@
 
 ### US-030: Buyer Receives Item and Uploads Proof
 > **Update (2026-10-25, Shiprocket):** Proof photos stay as described; shipment status comes from Shiprocket (US-122, open item 7).
+
+> **Built (2026-11-30, Sprint 6 LLD Part I, I.7):**
+> - **7-day window.** When the courier delivers, or the seller hands over a self-pickup item, the buyer has 7 days to confirm or report a problem. Admin can change both periods.
+> - **Message.** The buyer gets "Your item is delivered. Check it and confirm within 7 days". It opens the Confirm Delivery screen, and replaces the earlier "Your item has been delivered" message.
+> - **Confirm Delivery screen.** It has three optional photo slots:
+>   - one for the sealed package;
+>   - two for the item after opening.
+>
+>   Each photo shows the time it was added and is kept for disputes. The screen also shows the seller's packing photos for comparison and the confirm-by date. Track order shows a Confirm Delivery button to the buyer.
+> - **Limits.** Photos must be at least 480 px on the shorter side. Admin sets the number of photos per kind (1 and 2).
+> - **Not yet:** confirming ("Confirm & Release Payment", US-031) and "Report a problem" (disputes in Sprint 8, support in Sprint 11) say "coming soon".
+
 **As a** buyer  
 **I want to** upload proof images after receiving item  
 **So that** delivery is documented
