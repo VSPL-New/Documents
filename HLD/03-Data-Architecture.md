@@ -426,6 +426,12 @@ CREATE TABLE orders (
 
 Each cart item becomes its own order: a consolidated payment for any number of items from any number of sellers creates one order per item, each with its own order number, escrow, delivery and refund (US-019, US-021). So every order has exactly one item and exactly one seller, and `seller_id` is a plain column.
 
+The buyer's confirmation window and completion (US-030, US-031; Sprint 6 LLD I.7 and J.7):
+- `confirm_by` is the time the buyer must confirm or report a problem by. It is set on delivery or self-pickup hand-over and read by the auto-confirmation job through the partial index `idx_orders_confirm_due`.
+- `confirm_reminded_at` marks the one reminder 48 hours before that time.
+- `completed_at` and `confirmed_by` (`BUYER` or `SYSTEM`) record the completion.
+- `confirm_idempotency_key` holds the key of the buyer's request that completed the order, so the same request again gets the same answer.
+
 ---
 
 ### order_items

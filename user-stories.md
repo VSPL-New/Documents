@@ -1484,7 +1484,7 @@
 >
 >   Each photo shows the time it was added and is kept for disputes. The screen also shows the seller's packing photos for comparison and the confirm-by date. Track order shows a Confirm Delivery button to the buyer.
 > - **Limits.** Photos must be at least 480 px on the shorter side. Admin sets the number of photos per kind (1 and 2).
-> - **Not yet:** confirming ("Confirm & Release Payment", US-031) and "Report a problem" (disputes in Sprint 8, support in Sprint 11) say "coming soon".
+> - **Not yet:** "Report a problem" (disputes in Sprint 8, support in Sprint 11) says "coming soon". Confirming was built by US-031.
 
 **As a** buyer  
 **I want to** upload proof images after receiving item  
@@ -1524,6 +1524,19 @@
 
 ### US-031: Delivery Confirmation via In-App Button
 > **Update (2026-10-25, Shiprocket):** The in-app confirmation stays; Shiprocket delivery status is an input, not a replacement (US-122, open item 7).
+
+> **Built (2026-11-30, Sprint 6 LLD Part J, J.7):**
+> - **Confirming.** On Confirm Delivery the buyer taps **Confirm & Release Payment** (Pay at Pickup: **Confirm Item Received**). The dialog asks "Confirm item received in good condition?", then warns "Once confirmed, you cannot dispute quality". The order becomes Completed, the buyer's photos are frozen, and the screen says "Thanks! The seller will be paid" with a **Rate the seller** card.
+> - **One time only.** A repeat of the same request gets the same answer; anything else says "Item already confirmed". A payment on admin hold says "Cannot release payment during active dispute".
+> - **Self-pickup.** A buyer can confirm before the seller marks the item handed over.
+> - **Auto-confirmation.** When the 7-day window ends with no action, the order completes on its own and both parties get "Payment auto-released due to no response". The buyer is reminded once, 48 hours before.
+> - **Messages.** The seller gets "{buyer} confirmed receipt of {order}". Photos of both parties are kept for 2 years after completion.
+> - **Not yet:**
+>   - the payment release itself (US-024; until then the funds stay held, although the texts say released);
+>   - ratings (Sprint 8, "coming soon");
+>   - the seller seeing the buyer's photos (US-023).
+>
+> Plan: `Documents/US-Implementation-Plans/US-031-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-031-Testing-Guide.md`.
 **As a** buyer  
 **I want to** confirm delivery via in-app button  
 **So that** seller gets paid and transaction completes

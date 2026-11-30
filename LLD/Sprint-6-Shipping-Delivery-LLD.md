@@ -180,7 +180,7 @@ Codes that already exist are reused: `ERROR_ORDER_NOT_FOUND` (404), `ERROR_ORDER
 | `OrderStatusChangedEvent` (built, US-090) | `OrderTransitionService` | US-023 buyer notification and `order.updated` (Sprint 5); Sprint 6 adds the seller rows below |
 | `ShipmentStatusChangedEvent` (new) | `ShipmentTransitionService` | `order.updated` realtime refresh; notifications for shipment-only states (pickup failed, delayed, delivery failed) |
 | `ShipmentBookingFailedEvent` (new) | `ShipmentBookingService` | Seller notification `ERROR_SHIPMENT_CREATION_FAILED`, support escalation |
-| `OrderCompletedEvent` (HLD `OrderCompleted`) | `OrderConfirmationService` | `EscrowReleaseService` (US-024), ratings (Sprint 8) |
+| `OrderCompletedEvent` (HLD `OrderCompleted`; built, US-031 J.7) | `OrderConfirmationService` (buyer and auto-confirmation) | `OrderConfirmationNotificationListener` (built), `EscrowReleaseService` (US-024), ratings (Sprint 8) |
 | `EscrowReleasedEvent` (HLD `EscrowReleased`) | `EscrowReleaseService` | US-085 notification, `user_transactions` |
 | `PayoutCompletedEvent`, `PayoutFailedEvent` (new) | `PayoutService` | US-085 notifications, admin alert |
 | `ShipmentRefundRequestedEvent` (new) | `ShipmentExceptionService` (RTO, lost) | `EscrowRefundService` |
@@ -202,7 +202,9 @@ In-app and push notifications (type: recipient, title / body; English and Hindi 
 | `DELIVERY_RETURNING` | Buyer, Seller | `ERROR_MAX_ATTEMPTS_REACHED` text | `orders` |
 | `SHIPMENT_LOST` | Buyer, Seller | `ERROR_ITEM_LOST` text | `orders`, high |
 | `RECEIPT_PROOF_REQUESTED` (built, US-030 I.7; replaces US-029's "delivered" `ORDER_STATUS_CHANGED`) | Buyer | Your item is delivered / Check it and confirm within {days} days | `orders` |
-| `ORDER_AUTO_CONFIRMED` | Buyer, Seller | `AUTO_RELEASE_NOTIFICATION` text | `orders` |
+| `ORDER_CONFIRMED` (built, US-031 J.7, plan G5) | Seller | Item received / {buyer} confirmed receipt of {orderNumber} | `orders` |
+| `ORDER_AUTO_CONFIRMED` (built, US-031 J.7) | Buyer, Seller | Order completed / `AUTO_RELEASE_NOTIFICATION` text | `orders` |
+| `RECEIPT_CONFIRM_REMINDER` (built, US-031 J.7, plan G4) | Buyer | Confirm your item / {hours} hours left to confirm or report a problem | `orders` |
 | `PAYMENT_RELEASED` | Seller | US-085 content | `payments`, high |
 | `PAYOUT_COMPLETED`, `PAYOUT_DELAYED`, `PAYOUT_METHOD_REQUIRED` | Seller | US-085 texts | `payments` |
 
@@ -1838,8 +1840,8 @@ Built on `feature/US-030-buyer-receipt-proof` in valuex-backend and valuex-mobil
 | I.5 mobile | `ReceiptScreen` (route `/orders/:orderId/receipt`) follows the Make "Confirm Delivery" screen (plan G10):<br>• header "Confirm Delivery" / "Upload proof images";<br>• order card with the confirm-by date (G15);<br>• the checklist card;<br>• three fixed slots, slot 1 for the package and slots 2 and 3 for the item (G12), with upload, retry, remove and the time added;<br>• "n/3 photos uploaded";<br>• a collapsed "Seller's packing photos" row (G15);<br>• **Confirm & Release Payment**, always enabled (G13), "coming soon" until US-031 (G2);<br>• the amber warning card with **Report a problem** and the `WARNING_ITEM_MISMATCH` text, "coming soon" (G5, G14);<br>• the escrow note, without the payment line for Pay at Pickup.<br>It opens from the notification and from Track order. The media upload steps moved to `data/evidence_upload.dart`, shared with packing. `SELLER_ORDERS=mock` uses `MockReceiptRepository`. `RECEIPT_` is added to the Orders tab prefixes. |
 
 **Hand-offs:**
-- **US-031:** confirming, freezing the buyer's photos (`OrderProof.submit`), the seller's view of them after confirmation, and the auto-confirmation job on `idx_orders_confirm_due`; replace the "coming soon" on **Confirm & Release Payment**.
-- **US-031 / US-024:** the photos' retention date.
+- **US-031:** confirming, freezing the buyer's photos (`OrderProof.submit`), the seller's view of them after confirmation, and the auto-confirmation job on `idx_orders_confirm_due`; replace the "coming soon" on **Confirm & Release Payment**. **Built (J.7)**, except the seller's view of the photos, which moved to US-023 (US-031 plan G9).
+- **US-031 / US-024:** the photos' retention date. **Built by US-031 (J.7).**
 - **Sprint 8 / 11:** **Report a problem** (dispute or support).
 - **US-023 / US-070:** the order details action `CONFIRM_RECEIPT` and the **Confirm Delivery** button of the Make "My Orders" card, linking to `/orders/{id}/receipt`.
 
@@ -1900,6 +1902,33 @@ Orders in `BUYER_PROOF_PENDING` or `BUYER_CONFIRMATION_PENDING` with `confirm_by
 ## J.6 Tests
 
 Each row of J.2's table; idempotency with and without the key; dispute and admin hold; the auto job (due edge, dispute excluded, both notifications); race between the job and the endpoint (one completion, one event).
+
+## J.7 As built (US-031, 2026-11-30)
+
+Built on `feature/US-031-delivery-confirmation` in valuex-backend and valuex-mobile ([plan](../US-Implementation-Plans/US-031-Implementation-Plan.md), gaps G1 to G11 decided 2026-11-30).
+
+**Migration `V55__delivery_confirmation.sql`:**
+- It adds `orders.completed_at`, and `orders.confirmed_by` (`BUYER` or `SYSTEM`, with a CHECK constraint) (plan G3).
+- It adds `orders.confirm_idempotency_key` (G1) and `orders.confirm_reminded_at` (G4).
+- It is V55 because `V53__checkouts.sql` (US-021) clashed with US-030's `V53__buyer_receipt.sql` on `main` and was renamed to V54 in a separate fix.
+
+**Differences from J.2 to J.5:**
+
+| Design | As built |
+|---|---|
+| J.2 service | `OrderConfirmationService.confirm(buyerId, orderId, key)` and `autoConfirm(orderId, now)`. They share one private `complete` with the J.2 moves.<br><br>**Idempotency key (G1):**<br>• The header is optional; the app always sends it.<br>• A blank key, or one over 64 characters, answers `ERROR_VALIDATION` (400).<br>• On a completed order, only the key stored in `confirm_idempotency_key` gets 200. No key or another key gets `ERROR_ALREADY_CONFIRMED`.<br><br>**Order of checks:**<br>• `COMPLETED`;<br>• `DISPUTE_RAISED` → `ERROR_DISPUTE_PENDING`;<br>• a state J.2 does not allow → `ERROR_ORDER_ACTION_NOT_ALLOWED`;<br>• escrow on `ADMIN_HOLD` (new `EscrowHoldPort`, implemented by `escrow.infrastructure.order.EscrowHoldAdapter`; false without escrow) → `ERROR_DISPUTE_PENDING`. |
+| J.2 self-pickup | All four moves have the buyer as actor, `REQUEST_BUYER_PROOF` included. `TrackingNotificationListener` sends no `RECEIPT_PROOF_REQUESTED` when the buyer made that move, because the order completes in the same transaction. A seller who taps **Mark as handed over** afterwards gets `ERROR_ORDER_ACTION_NOT_ALLOWED`. |
+| J.2 on success | **Photos:**<br>• the buyer's drafts are submitted (`OrderProof.submit`);<br>• `media_assets.retention_until` is set to completion plus 2 years for both parties' proofs, through the new `OrderEvidencePort.retain` (D.7 hand-off, G8).<br><br>**Event:** `OrderCompletedEvent(orderId, orderNumber, buyerId, sellerId, buyerName, paymentOption, confirmedBy, completedAt)` is published in the transaction and delivered after commit. `buyerName` was added for the seller's message.<br><br>**Response (G2):** US-030's receipt view, re-read after commit, rather than the order detail. Its `actions` are `["RATE_SELLER"]` once completed, which also holds for `GET /receipt`. |
+| J.2 API | `POST /api/v1/orders/{orderId}/confirm-receipt` on `ReceiptController`, whose base path is now `/api/v1/orders/{orderId}` (the US-030 paths are unchanged). The body is `ConfirmReceiptRequest(@AssertTrue confirmed)`, so `false` answers 400. Metrics: `buyer.orders.confirm{result}` (`completed`, `repeat`, `already`, `dispute`, `refused`, `not_found`) and `order.auto_confirmed`. |
+| J.3 job | `OrderAutoConfirmJob` runs every `valuex.order.job.auto-confirm-interval-ms` (900000), in batches of `batch-size` (100). It calls `OrderAutoConfirmService`: reminders first, then confirmations.<br><br>**Reading due orders:** `OrderConfirmDueQueryRepository` reads pages without locks in `(confirm_by, id)` order, so an order on hold never blocks later ones. Each order then gets its own transaction, which takes the row with `FOR UPDATE SKIP LOCKED` and checks again that it is still due.<br><br>**Auto-confirmation:** moves with actor system and note `auto` (`auto, no photos` from `BUYER_PROOF_PENDING`).<br><br>**Reminder (G4):** built. Orders whose `confirm_by` is within 48 hours and not yet reminded are marked `confirm_reminded_at` and get `ReceiptReminderDueEvent`, with whole hours left rounded up and at least 1. Orders whose escrow is on hold are neither reminded nor confirmed. One failed order is logged and the run goes on. |
+| 0.5 notifications | `OrderConfirmationNotificationListener` sends, after commit:<br>• `ORDER_CONFIRMED` to the seller: "Item received / {buyer} confirmed receipt of {orderNumber}", params `buyer` and `orderNumber`, deep link `/seller/orders` (G5);<br>• `ORDER_AUTO_CONFIRMED` to both: "Order completed / Payment auto-released due to no response", param `code`; the buyer's opens `/orders/{id}/receipt`, the seller's `/seller/orders` (G6);<br>• `RECEIPT_CONFIRM_REMINDER` to the buyer: "Confirm your item / {hours} hours left to confirm or report a problem", deep link `/orders/{id}/receipt`.<br><br>Dedupe keys are per order (and per party for the auto message). `PushPolicy` puts all three on `orders` at normal priority, and `PushCopy` has English and Hindi. |
+| J.5 mobile | **`ConfirmReceiptDialog`:** two steps (G10). Step 1 is "Confirm item received in good condition?" with **Cancel** / **Yes, continue**. Step 2 is "This can't be undone", with the `WARNING_CANNOT_UNDO` text, the escrow or Pay at Pickup note, **Back** / **Confirm**, and a spinner while sending.<br><br>**Idempotency key:** `ReceiptController.beginConfirm` makes one key per attempt and keeps it only after a network failure, so a retry repeats the same request. `ApiClient.post` gained `headers` for it.<br><br>**After confirming:** `ReceiptCompletedCard` shows "Thanks! The seller will be paid" (Pay at Pickup: "Thanks! The order is complete") right after confirming, otherwise "Delivery confirmed". Under it is **Rate the seller**, which says "coming soon" (G7).<br><br>**Error texts:** `ERROR_ALREADY_CONFIRMED` says "Item already confirmed" and reloads; `ERROR_DISPUTE_PENDING` shows the story text.<br><br>**Notifications:** the three new types have English and Hindi text; `ORDER_` and `RECEIPT_` were already Orders-tab prefixes.<br><br>**Not built:** the order detail entry point (US-023). |
+
+**Hand-offs:**
+- **US-024:** `EscrowReleaseService` listens to `OrderCompletedEvent`. Until it is built, a completed order's escrow stays `ESCROW_HELD`, although the texts already say the payment is released (G6).
+- **US-023:** the seller's view of the buyer's frozen photos (G9), and the order detail's confirm entry point.
+- **Sprint 8:** ratings (`RATE_SELLER`), and refusing quality disputes on `COMPLETED` orders.
+- **Sprint 11:** support cases for damage noticed after confirming.
 
 ---
 
