@@ -8,8 +8,8 @@ with SQL, or the Figma Make sample orders in the app.
 > **What this story ships:** `GET /api/v1/seller/orders`, `GET /api/v1/seller/orders/summary`,
 > `POST /api/v1/seller/orders/{id}/start-packing`, `POST /api/v1/seller/orders/{id}/mark-handed-over`, the Profile
 > "Incoming Orders" badge, the `NEW_ORDER` push setting, and the Incoming Orders page reached from Profile > Selling.
-> **Checkout (US-021) is not built, so no real order exists yet:** create test orders with the SQL below, or run the app
-> with the sample orders. Buttons that open screens of later stories answer "This is coming soon". See
+> **Checkout (US-021) is built (2026-11-30):** a paid checkout now creates real orders, which appear under **New** (see
+> `US-021-Testing-Guide.md`). Test orders from the SQL below or the sample orders still work for demos. Buttons that open screens of later stories answer "This is coming soon". See
 > `Documents/LLD/Sprint-6-Shipping-Delivery-LLD.md` Part A (A.12 for what was built), and the **Not Testable Yet**
 > section below before filing anything as a bug.
 
@@ -200,7 +200,8 @@ Orders in `PAYMENT_PENDING`, `COMPLETED`, `CANCELLED`, `RETURN_REQUESTED`, `DISP
 
 1. With 2 New orders (one delivery, one self-pickup), open Profile. **Expect** the Incoming Orders badge 2. Start
    packing one, go back. **Expect** 1.
-2. The `NEW_ORDER` notification is created by checkout (US-021, not built). To check the link, insert a notification for
+2. The `NEW_ORDER` notification is created by checkout (US-021, built 2026-11-30): pay for an item as a buyer and check the
+   seller's Notifications. To check the link on its own, insert a notification for
    the seller with deep link `/seller/orders` (as in the US-077 guide) and tap it in Notifications. **Expect** Incoming
    Orders opens.
 3. Android: Settings > Apps > JustQlic > Notifications lists an **Orders** channel.
@@ -232,7 +233,7 @@ ran rather than being skipped (it is skipped when Docker is not running).
 
 | Item | Comes with |
 |---|---|
-| Real orders created by payment, and the `NEW_ORDER` push sent | US-021 |
+| Real orders created by payment, and the `NEW_ORDER` push sent | Built by US-021 (2026-11-30): `US-021-Testing-Guide.md` |
 | Order details from the card's details button; live refresh (`order.updated`) | US-023 |
 | Pack & Upload Proof (after Start Packing, Continue Packing) | Built: see `US-026-Testing-Guide.md` |
 | Schedule Pickup, View Schedule, Reschedule Pickup | US-027 |
