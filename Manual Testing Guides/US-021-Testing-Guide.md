@@ -14,8 +14,8 @@ closing the app, duplicate attempts). Backend and mobile.
 > `ORDER_LINE_REFUNDED` and `PAYMENT_REFUNDED`; the listing state `ORDER_CREATED`; in the app the checkout screen
 > (`/checkout/new?items=...` then `/checkout/:id`), the order confirmation, the enabled "Proceed to checkout" button and
 > the Buy Now hand-off into checkout.
-> **Not in this story:** Pay at Pickup orders and the seller switch (US-022: a Pay at Pickup line is refused with
-> `ERROR_CHECKOUT_PICKUP_PAYMENT`), the attempt limit, "Attempt n of 3" and the first-failure deadline extension (US-075),
+> **Not in this story:** Pay at Pickup orders and the seller switch (built later by US-022, see `US-022-Testing-Guide.md`: a
+> checkout now accepts Pay at Pickup lines and `ERROR_CHECKOUT_PICKUP_PAYMENT` no longer exists), the attempt limit, "Attempt n of 3" and the first-failure deadline extension (US-075),
 > order details and timeline (US-023), order history (US-070), the fee preview, fee deduction and payout (US-025, US-024),
 > transactions (US-071). The platform fee is the seller's cost: the buyer fee is always 0.
 > Everything needs `CHECKOUT_ENABLED=true` (the dev and test profiles set it).
@@ -26,7 +26,7 @@ closing the app, duplicate attempts). Backend and mobile.
 | Flag | `CHECKOUT_ENABLED=true` (default true in the dev profile, false otherwise) |
 | Admin settings | `CHECKOUT_PAYMENT_WINDOW_MINUTES` 15 (5 to 60), `PLATFORM_FEE_PERCENT` 5, `PLATFORM_FEE_MIN_AMOUNT` 10 |
 | Payment gateway | The dummy gateway (`PAYMENT_PROVIDER=mock`); results are set with the dev endpoint `POST /api/v1/dev/payments/{paymentId}/simulate` with `{"outcome":"SUCCESS"|"FAILURE"|"INSUFFICIENT_FUNDS"}` |
-| Error codes | 503 `ERROR_CHECKOUT_UNAVAILABLE`, `ERROR_GATEWAY_UNAVAILABLE`; 409 `ERROR_CHECKOUT_IN_PROGRESS` (details `checkoutId`), `ERROR_DELIVERY_NOT_CHOSEN`, `ERROR_SHIPPING_CHANGED` (details `shippingCost`), `ERROR_CHECKOUT_PICKUP_PAYMENT`, `ERROR_PAYMENT_TIMEOUT`, `ERROR_CHECKOUT_ALREADY_PAID`, `ERROR_CHECKOUT_CLOSED`, the price codes (`ERROR_PRICE_CHANGED`, `ERROR_ITEM_UNAVAILABLE`, `ERROR_ITEM_RESERVED`, `ERROR_ACCEPTANCE_EXPIRED`, `ERROR_PRICE_NOT_ACCEPTED`, `ERROR_CART_EXPIRED`); 404 `ERROR_CHECKOUT_NOT_FOUND`, `ERROR_CART_ITEM_NOT_FOUND`; 400 terms not accepted |
+| Error codes | 503 `ERROR_CHECKOUT_UNAVAILABLE`, `ERROR_GATEWAY_UNAVAILABLE`; 409 `ERROR_CHECKOUT_IN_PROGRESS` (details `checkoutId`), `ERROR_DELIVERY_NOT_CHOSEN`, `ERROR_SHIPPING_CHANGED` (details `shippingCost`), `ERROR_CHECKOUT_PICKUP_PAYMENT` (removed by US-022), `ERROR_PAYMENT_TIMEOUT`, `ERROR_CHECKOUT_ALREADY_PAID`, `ERROR_CHECKOUT_CLOSED`, the price codes (`ERROR_PRICE_CHANGED`, `ERROR_ITEM_UNAVAILABLE`, `ERROR_ITEM_RESERVED`, `ERROR_ACCEPTANCE_EXPIRED`, `ERROR_PRICE_NOT_ACCEPTED`, `ERROR_CART_EXPIRED`); 404 `ERROR_CHECKOUT_NOT_FOUND`, `ERROR_CART_ITEM_NOT_FOUND`; 400 terms not accepted |
 | Known gaps | Hindi texts and the checkout terms wording need review; the insufficient-funds code of a live gateway is not known yet; only the dummy gateway exists |
 
 ---
@@ -74,7 +74,7 @@ sim() { curl -s -X POST $B/dev/payments/$PAY/simulate -H "$HB" -H "$J" -d "{\"ou
 | B3 | Call with a different `clientRequestId` while the first is open. | 409 `ERROR_CHECKOUT_IN_PROGRESS`; `details.checkoutId` is the open one. |
 | B4 | `termsAccepted: false`, or no `clientRequestId`. | 400. |
 | B5 | A cart line with no delivery choice. | 409 `ERROR_DELIVERY_NOT_CHOSEN` "Choose how to receive each item". |
-| B6 | A line with Pay at Pickup (US-020 choice). | 409 `ERROR_CHECKOUT_PICKUP_PAYMENT` "Choose Pay Now to continue". |
+| B6 | A line with Pay at Pickup (US-020 choice). | **Before US-022:** 409 `ERROR_CHECKOUT_PICKUP_PAYMENT` "Choose Pay Now to continue". **Since US-022:** the line is accepted when the seller allows Pay at Pickup (see `US-022-Testing-Guide.md`). |
 | B7 | The seller edits `$L2`'s price after it was added (the Buy Now price ends), then start. | 409 `ERROR_PRICE_CHANGED`; nothing created. |
 | B8 | Another buyer holds the item (agreement belongs to `$OTHER`). | 409 `ERROR_ITEM_RESERVED`. |
 | B9 | Agreement expired before start. | 409 `ERROR_ACCEPTANCE_EXPIRED`. |
@@ -127,7 +127,7 @@ sim() { curl -s -X POST $B/dev/payments/$PAY/simulate -H "$HB" -H "$J" -d "{\"ou
 
 | # | Steps | Expected |
 |---|---|---|
-| E1 | Cart with two payable lines (one with no delivery choice). | "Proceed to checkout" is enabled once at least one line is ready; no "coming soon" caption. A Pay at Pickup line shows a short note that checkout needs Pay Now and is not sent. |
+| E1 | Cart with two payable lines (one with no delivery choice). | "Proceed to checkout" is enabled once at least one line is ready; no "coming soon" caption. Since US-022 a Pay at Pickup line is ready too. |
 | E2 | Tap it. | The review step lists the chosen lines with the terms checkbox; Continue is off until it is ticked. A line with no choice opens the Delivery screen. |
 | E3 | Continue. | The summary shows item price(s), shipping, the total, **no** "Platform fee" row (buyer fee is 0), the 15-minute timer counting down, and **Pay**. |
 | E4 | Pay (dummy sheet: success). | The payment screen hides in screenshots (screen protection), then the confirmation: one card per order with the order number, item, seller, amount and "Paid by escrow"; **Track order** opens the tracking screen. |

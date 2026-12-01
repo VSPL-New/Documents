@@ -529,6 +529,8 @@ POST /api/v1/checkouts/{id}/payment
 ```
 
 > **Updated (2026-11-30, US-021):** replaces `POST /api/v1/payments/initiate`. The checkout is started with `POST /checkouts`, and the gateway payment for it is created with `POST /checkouts/{id}/payment`.
+>
+> **Updated (2026-12-01, US-022):** a checkout of only Pay at Pickup lines has nothing to pay online; it is confirmed with `POST /checkouts/{id}/confirm` instead (Sprint 5 LLD Part F).
 
 ---
 
