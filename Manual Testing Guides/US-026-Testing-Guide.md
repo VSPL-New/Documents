@@ -324,7 +324,7 @@ Run the commands in the table at the top.
 | Item | Comes with |
 |---|---|
 | Real orders created by payment, and the new-order push | US-021 |
-| Buyer sees the submitted packing photos in order details (`sellerProofs`) | US-023 |
+| ~~Buyer sees the submitted packing photos in order details (`sellerProofs`)~~ | **Built by US-023** |
 | Schedule Pickup after packing | US-027 |
 | Packed size prefilled from the listing; courier booking with the confirmed size | US-122 |
 | Retention date (order completion + 2 years) on the photos | US-031 / US-024 |

@@ -297,6 +297,6 @@ Run the two commands in the Settings table. **Expect:** all pass.
 | Rating the seller, and the seller rating the buyer | Ratings are Sprint 8; the card says coming soon | US-036, US-037 |
 | Refusing a quality dispute after confirmation | Disputes are Sprint 8; Report a problem is gone after completion | Sprint 8 |
 | A `DISPUTE_RAISED` order refusing confirmation | Nothing reaches that state before Sprint 8; covered by a unit test | Sprint 8 |
-| The seller seeing the buyer's frozen photos | Seller order details are not built (plan G9) | US-023 |
-| Confirming from order details or the order list | US-023 and US-070 are not built | US-023, US-070 |
+| ~~The seller seeing the buyer's frozen photos~~ | **Built by US-023** (Order Details, "Buyer's photos on receipt") | Done |
+| ~~Confirming from order details or the order list~~ | **Built by US-023** (Confirm Delivery on Order Details and My Orders) | Done |
 | Damage noticed after confirming | A support case | Sprint 11 |

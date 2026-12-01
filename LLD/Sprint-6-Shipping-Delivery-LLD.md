@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 6: Shipping & Delivery
 
-**Document Version:** 1.1 (2026-11-30). Design; Part B (US-092, see B.7), Part A (US-112, see A.12), Part D (US-026, see D.7), Part C (US-122, see C.14), Part E (US-027, see E.8), Part F (US-028, see F.5) and Part G (US-029, see G.8) are built. Decisions marked **Proposed** need product-owner confirmation; they are collected in Part M.4.
+**Document Version:** 1.2 (2026-12-01). Design; Part B (US-092, see B.7), Part A (US-112, see A.12), Part D (US-026, see D.7), Part C (US-122, see C.14), Part E (US-027, see E.8), Part F (US-028, see F.5) and Part G (US-029, see G.8) are built. Decisions marked **Proposed** need product-owner confirmation; they are collected in Part M.4.
 **Product:** ValueX
 **Sprint:** Sprint 6 - Shipping & Delivery
 **Stories Covered:** US-092, US-122, US-112, US-026, US-027, US-028, US-029, US-032, US-030, US-031, US-024, US-085 (all twelve Sprint 6 stories)
@@ -22,6 +22,7 @@
 | 0.9 | 2026-11-29 | **US-027 built.** E.8 records the as-built differences: endpoints in the order module behind `PickupBookingPort`, the options and schedule shapes (availability per date, consent per address, the buyer's courier, schedule or reschedule mode), the courier check before the locks, shipment-then-order locking, `V50__pickup_scheduling.sql` (reschedule date and slot, `pickup_reminded_at`, the booking index, `PICKUP_DAYS_AHEAD`), the reschedule path that keeps the booked pickup until the courier accepts, `PickupSlaJob`, `SupportEscalationPort` as a log line and metric, the new `PICKUP_SCHEDULE_REMINDER` notification, the dev schedule-and-book stand-in removed, and the mobile screen and View Schedule sheet. G8 and G14 decided; hand-offs from A.12, D.7 and C.14 closed. |
 | 1.0 | 2026-11-29 | **US-028 built.** F.5 records the as-built differences: the courier's reason carried on partner events and written into the history note, `PickupFailureReason` keyword classes, `PickupExceptionHandler` called by the event processor (automatic reschedule to the next working day in the same slot, or support escalation), seller notifications `PICKUP_FAILED` and the new `PICKED_UP` receipt (0.5), `CONFIRM_PICKUP` also from `PICKUP_FAILED` and `PICKUP_RESCHEDULED` (B.3). G10 decided. No API or migration. |
 | 1.1 | 2026-11-30 | **US-029 built.** G.8 records the as-built differences. US-023 is not built, so US-029 also builds `BuyerOrderStatus`, the buyer `ORDER_STATUS_CHANGED` for the four shipping states, and the realtime `order.updated` (G.3 and G.6 assumed them). Other changes: `V52__shipment_tracking.sql` (two escalation markers, `eta_source`, the two settings); a scan that moves nothing still refreshes `last_event_at` and `eta`; `TrackingStaleJob`; admin lost and found endpoints; the tracking link is copied in the app, with no browser plug-in. Rows in 0.3, 0.5 and B.2 updated. |
+| 1.2 | 2026-12-01 | **US-023 built** (Sprint 5 LLD H.3): the hand-offs to US-023 are closed: the Incoming Orders details button (A.8), the buyer's `sellerProofs` (D), the buyer's other `ORDER_STATUS_CHANGED` statuses (F, G.8), the order details `TRACK` and `CONFIRM_RECEIPT` entry points (G.8, I.7) and the seller's view of the buyer's frozen photos (J.7). |
 
 **Reference Documents:**
 - [Sprint-plan.md](../Sprint-plan.md) - Sprint 5 and Sprint 6 sections
@@ -700,8 +701,8 @@ What differs from A.1 to A.10, and why. Plan: [US-112-Implementation-Plan.md](..
 
 - **Route:** `/seller/orders` is declared before the seller profile pattern `/seller/:sellerId`, which would otherwise match it. Seller ids are UUIDs, so no profile is hidden. The route guard treats it as its own page: `ACTIVE` accounts only, signed in only.
 - **Sample data:** `SELLER_ORDERS=mock` (dev only) serves the four Make orders, without photos; the default is the backend (plan G12).
-- **Buttons that open screens not built yet** answer "This is coming soon": Reject (US-059), Continue Packing, Schedule Pickup, View Schedule, Reschedule Pickup (US-026, US-027), and the order details button (US-023). Start Packing calls the endpoint first. *(US-026 and US-027 have since been built: only Reject and the order details button still say "coming soon"; see D.7 and E.8.)*
-- **Refresh:** the page reloads on open, on pull down, after an action and on Retry. A tapped `NEW_ORDER` push opens the page fresh. There is no `order.updated` listener (that event comes with US-023), and no refresh on a push that arrives while the app is open, because the app has no foreground push stream yet. The Profile badge reloads when the seller comes back from the page.
+- **Buttons that open screens not built yet** answer "This is coming soon": Reject (US-059), Continue Packing, Schedule Pickup, View Schedule, Reschedule Pickup (US-026, US-027), and the order details button (US-023). Start Packing calls the endpoint first. *(US-026 and US-027 have since been built: only Reject and the order details button still say "coming soon"; see D.7 and E.8.)* **US-023:** the order details button now opens the order details for every order.
+- **Refresh:** the page reloads on open, on pull down, after an action and on Retry. A tapped `NEW_ORDER` push opens the page fresh. There is no `order.updated` listener (that event comes with US-023), and no refresh on a push that arrives while the app is open, because the app has no foreground push stream yet. The Profile badge reloads when the seller comes back from the page. **US-023** publishes `order.updated` on every order move; this page still reloads on open and return.
 - **Android:** new `orders` notification channel (high importance), named in English and Hindi.
 
 **Hand-offs**
@@ -709,7 +710,7 @@ What differs from A.1 to A.10, and why. Plan: [US-112-Implementation-Plan.md](..
 | To | What |
 |---|---|
 | US-021 | Create the `NEW_ORDER` notification for the seller with the deep link `/seller/orders` (Sprint 5 E.5 step 7); create the shipment through `ShipmentCreationPort`, since the queue reads one shipment per order |
-| US-023 | Order details page (the card's details button) and the `order.updated` realtime refresh of this page |
+| US-023 | Order details page (the card's details button) and the `order.updated` realtime refresh of this page. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).** |
 | US-026, US-027 | Pack & Upload Proof, pickup scheduling and the schedule view, opened from Continue Packing, Schedule Pickup, View Schedule and Reschedule Pickup; Start Packing then opens packing instead of the message |
 | US-059 | The seller cancellation opened by Reject |
 | US-031 (Part J) | The buyer's confirmation, and the auto-confirmation after `SELF_PICKUP_CONFIRM_DAYS`, of a handed-over self-pickup order; until then it stays in Shipped with "Handed over" |
@@ -1378,7 +1379,7 @@ The design above stands, with these differences ([plan](../US-Implementation-Pla
 
 **Buyer view:**
 - `PackingService.sellerProofs(orderId)` returns the submitted photos with signed links for 10 minutes. There is no buyer endpoint yet.
-- US-023 adds `sellerProofs` to the buyer's order details.
+- US-023 adds `sellerProofs` to the buyer's order details. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).**
 
 **Retention (plan G4):**
 - `media_assets.retention_until` stays empty while the order is open.
@@ -1408,7 +1409,7 @@ The design above stands, with these differences ([plan](../US-Implementation-Pla
 | Story | Work |
 |---|---|
 | US-122 | Package prefill from the listing; renumber `V47` if US-026 merges first |
-| US-023 | `sellerProofs` on the buyer's order details |
+| US-023 | `sellerProofs` on the buyer's order details. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).** |
 | US-027 | Schedule Pickup after packing |
 | US-030 | Buyer receipt photos (`order_proofs` rows with party `BUYER`; the minimum size of `BUYER_DELIVERY_EVIDENCE`). **Done (I.7).** |
 | US-031 / US-024 | Retention date of the photos |
@@ -1587,7 +1588,7 @@ Built on `feature/US-028-pickup-events` in valuex-backend ([plan](../US-Implemen
 
 **Hand-offs closed:** E.8 (US-028 calls `ShipmentPickupScheduler.reschedule` with the `SYSTEM` actor); C.14 / US-122 plan (pickup exception handling beyond the plain shipment move).
 
-**Left to other stories:** the app's English and Hindi text for `PICKUP_FAILED` and `PICKED_UP` (G2, with US-029; **closed by US-029**, G.8); the buyer's status notifications (US-023; the four shipping states are built by US-029); cancelling after a final failure (Sprint 7, G12).
+**Left to other stories:** the app's English and Hindi text for `PICKUP_FAILED` and `PICKED_UP` (G2, with US-029; **closed by US-029**, G.8); the buyer's status notifications (US-023; the four shipping states are built by US-029); cancelling after a final failure (Sprint 7, G12). The buyer's other statuses: **closed by US-023** (awaiting pickup, cancelled, returned to seller).
 
 ---
 
@@ -1692,7 +1693,7 @@ Built on `feature/US-029-shipment-tracking` in valuex-backend and valuex-mobile 
 | — | The app's English and Hindi text for `PICKUP_FAILED` (per outcome) and `PICKED_UP` (the receipt) closes the US-028 G2 hand-off. `PICKED_` is added to the Orders tab prefixes, because `PICKED_UP` was falling into "Others". |
 
 **Not covered (hand-offs):**
-- **US-023:** the order details tracking card and `TRACK` action, and the buyer statuses other than the four shipping ones. Both can reuse `ShipmentTrackingPort`, `BuyerOrderStatus`, the listener and `order.updated`.
+- **US-023:** the order details tracking card and `TRACK` action, and the buyer statuses other than the four shipping ones. Both can reuse `ShipmentTrackingPort`, `BuyerOrderStatus`, the listener and `order.updated`. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).**
 - **US-032:** `DELIVERY_FAILED`, the NDR window and `RESCHEDULE_DELIVERY`.
 - **H.5:** the refund after a loss.
 - **Follow-up:** opening the courier page in a browser, once `url_launcher` can be added.
@@ -1843,7 +1844,7 @@ Built on `feature/US-030-buyer-receipt-proof` in valuex-backend and valuex-mobil
 - **US-031:** confirming, freezing the buyer's photos (`OrderProof.submit`), the seller's view of them after confirmation, and the auto-confirmation job on `idx_orders_confirm_due`; replace the "coming soon" on **Confirm & Release Payment**. **Built (J.7)**, except the seller's view of the photos, which moved to US-023 (US-031 plan G9).
 - **US-031 / US-024:** the photos' retention date. **Built by US-031 (J.7).**
 - **Sprint 8 / 11:** **Report a problem** (dispute or support).
-- **US-023 / US-070:** the order details action `CONFIRM_RECEIPT` and the **Confirm Delivery** button of the Make "My Orders" card, linking to `/orders/{id}/receipt`.
+- **US-023 / US-070:** the order details action `CONFIRM_RECEIPT` and the **Confirm Delivery** button of the Make "My Orders" card, linking to `/orders/{id}/receipt`. **US-023 built both** (order details and My Orders).
 
 ---
 
@@ -1926,7 +1927,7 @@ Built on `feature/US-031-delivery-confirmation` in valuex-backend and valuex-mob
 
 **Hand-offs:**
 - **US-024:** `EscrowReleaseService` listens to `OrderCompletedEvent`. Until it is built, a completed order's escrow stays `ESCROW_HELD`, although the texts already say the payment is released (G6).
-- **US-023:** the seller's view of the buyer's frozen photos (G9), and the order detail's confirm entry point.
+- **US-023:** the seller's view of the buyer's frozen photos (G9), and the order detail's confirm entry point. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).**
 - **Sprint 8:** ratings (`RATE_SELLER`), and refusing quality disputes on `COMPLETED` orders.
 - **Sprint 11:** support cases for damage noticed after confirming.
 

@@ -234,7 +234,7 @@ ran rather than being skipped (it is skipped when Docker is not running).
 | Item | Comes with |
 |---|---|
 | Real orders created by payment, and the `NEW_ORDER` push sent | Built by US-021 (2026-11-30): `US-021-Testing-Guide.md` |
-| Order details from the card's details button; live refresh (`order.updated`) | US-023 |
+| ~~Order details from the card's details button~~ **built by US-023** (see its testing guide); live refresh of this page on `order.updated` | Not planned yet (the page reloads on open and return) |
 | Pack & Upload Proof (after Start Packing, Continue Packing) | Built: see `US-026-Testing-Guide.md` |
 | Schedule Pickup, View Schedule, Reschedule Pickup | US-027 |
 | Reject with the cancellation penalty | US-059 (Sprint 7) |
