@@ -304,7 +304,7 @@ Run the two commands in the Settings table. **Expect:** all pass.
 
 | What | Why | When |
 |---|---|---|
-| Buyer opening tracking from an order list or order details | US-023 and US-070 are not built; "My orders" says coming soon | US-023, US-070 |
+| ~~Buyer opening tracking from an order list or order details~~ | **Built by US-023:** My Orders "Track order" and Order Details "Track live shipment" | Done |
 | Opening the courier page in a browser | `url_launcher` could not be added in this build; the link is copied | Follow-up |
 | Contact support | The support module does not exist; the button says coming soon | Sprint 11 |
 | Failed delivery message, NDR window, Reschedule delivery | Part H | US-032 |

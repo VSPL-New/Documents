@@ -315,5 +315,5 @@ Run the two commands in the Settings table. **Expect:** all pass.
 |---|---|---|
 | Payment release after confirmation | Confirmation, frozen photos, auto-confirmation, the 48-hour reminder and the retention date are built and tested in the US-031 guide; the release itself is not | US-024 |
 | Report a problem, raising a dispute | Disputes are Sprint 8, support Sprint 11; the link says coming soon | Sprint 8 / 11 |
-| Seller seeing the buyer's photos after confirmation | The photos are frozen (US-031); seller order details are not built | US-023 |
-| Opening Confirm Delivery from order details or the order list (Make "My Orders") | US-023 and US-070 are not built | US-023, US-070 |
+| ~~Seller seeing the buyer's photos after confirmation~~ | **Built by US-023** (Order Details for the seller) | Done |
+| ~~Opening Confirm Delivery from order details or the order list (Make "My Orders")~~ | **Built by US-023** | Done |

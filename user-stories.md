@@ -1180,6 +1180,14 @@
 ---
 
 ### US-023: Order Creation and Tracking
+> **Built (2026-12-01, Sprint 5 LLD Part H, H.3):**
+> - **My Orders** (Profile → My Orders): the buyer's orders newest first with the status, seller, date and **Track order** / **Confirm Delivery** / **Rate seller** (coming soon). Filters and the 2-year history are US-070.
+> - **Order Details** (from My Orders, the order confirmation, Incoming Orders and the notifications): status, "Arriving tomorrow" (date only), four progress steps with times and the courier's place, courier and AWB, **Track live shipment**, the item and its condition, "Payment protected" or "Not protected by escrow" (Pay at Pickup), Sold by / Bought by with **Chat**, address, payment summary, photos, timeline.
+> - **Stale tracking:** after 24 hours without a change the page shows the warning and Contact support (coming soon, Sprint 11).
+> - **Notifications:** awaiting pickup, cancelled and returned to the seller, in addition to the shipping steps (US-029) and delivery and completion (US-030, US-031).
+> - **Not yet:** seller rating, sales and reply time (Sprint 8); Call; "Paid via UPI" and invoices; Report an issue and Get help (Sprint 8, Sprint 11).
+>
+> Plan: `Documents/US-Implementation-Plans/US-023-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-023-Testing-Guide.md`.
 **As a** buyer  
 **I want to** track my order status  
 **So that** I know when to expect delivery
