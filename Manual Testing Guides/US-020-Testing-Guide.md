@@ -13,7 +13,8 @@ refusals, and what the cart shows afterwards. Backend and mobile.
 > Delivery screen (`/cart/items/:itemId/delivery`), the "Choose delivery" and "Change" buttons on each cart item, and the
 > new-address form.
 > **Not in this story:** checkout and payment (US-021; "Proceed to checkout" is still disabled), a real courier price
-> (every delivery costs the flat stand-in rate until US-122), the seller's Pay at Pickup switch (US-022), a map (the
+> (every delivery costs the flat stand-in rate until US-122), the seller's Pay at Pickup switch (US-022, built later: the
+> Pay at Pickup card now shows only for a seller who allowed it, see `US-022-Testing-Guide.md`), a map (the
 > pickup place is text), a screen to edit or delete addresses (US-113). Everything needs `CHECKOUT_ENABLED=true`,
 > because an item reaches the cart only with it on.
 > **Update (2026-11-28):** US-122 is built. With `SHIPPING_PROVIDER=stub` the flat stand-in rate above still applies; with `mock` or `shiprocket` the delivery screen lists couriers (see `US-122-Testing-Guide.md`, and expect delivery terms `DELIVERY-2` and the reason texts of that story).
@@ -102,7 +103,7 @@ choose() { curl -s -i -X PUT $B/cart/items/$ITEM/delivery -H "${3:-$HB}" -H "$J"
 | E1 | `choose '{"mode":"DELIVERY","addressId":"<home id>","expectedShippingCost":60,"termsAccepted":true}'` | 200 with the line: `delivery.mode` DELIVERY, `shippingCost` 60, `shippingEta`, `addressId`. SQL: `terms_version` `DELIVERY-1`, `terms_accepted_at` now, `shipping_quote_id` set. |
 | E2 | `curl -s $B/cart -H "$HB"` | The line carries the same `delivery` block. |
 | E3 | `choose '{"mode":"SELF_PICKUP","paymentOption":"PAY_NOW","termsAccepted":true}'` | 200; `delivery.mode` SELF_PICKUP, `paymentOption` PAY_NOW, no cost. SQL: the address, cost, date and quote columns are NULL; `terms_version` `PICKUP_PAY_NOW-1`. |
-| E4 | The same with `"PAY_AT_PICKUP"`. | 200; `terms_version` `PICKUP_PAY_AT_PICKUP-1`. |
+| E4 | The same with `"PAY_AT_PICKUP"`. | **Before US-022:** 200; `terms_version` `PICKUP_PAY_AT_PICKUP-1`. **Since US-022:** 409 `ERROR_SELLER_DISABLED_PAY_AT_PICKUP` unless the seller switched Pay at Pickup on for the listing; then 200 with that `terms_version`. |
 | E5 | Choose delivery again after E4. | 200; `payment_option` is NULL again: the line never mixes the two. |
 | E6 | `"termsAccepted": false`, or leave it out. | 400 "You must agree to the terms to continue"; nothing changed. |
 | E7 | `SELF_PICKUP` without `paymentOption`. | 400 "Choose Pay Now or Pay at Pickup". |
@@ -128,7 +129,7 @@ Open the Cart, tap **Choose delivery** on an item.
 | F6 | Change the address after ticking the terms. | The tick is cleared: agree again. |
 | F7 | Make shipping dearer than the item (C3 settings) and open Delivery. | "Shipping costs more than this item" under the cost; you can still save. |
 | F8 | While the screen is open change `SHIPPING_STUB_FLAT_RATE` to 90 and tap Save. | "Shipping cost has changed to ₹90. Please review"; the new cost shows, the terms are cleared; Save again works. |
-| F9 | Tap Self-pickup. | "Pickup location" with the place as text, "Seller: <name>", the note that the full address and contact come after the order, and **Pay Now** and **Pay at Pickup**. |
+| F9 | Tap Self-pickup. | "Pickup location" with the place as text, "Seller: <name>", the note that the full address and contact come after the order, and **Pay Now**; **Pay at Pickup** appears only when the seller switched it on (US-022). |
 | F10 | Choose Pay Now, read the terms (escrow), tick, Save. | Saved; the item shows "Self-pickup, pay now". |
 | F11 | Choose Pay at Pickup. | The red notice "Pay at Pickup is not protected by escrow" and the terms about paying the seller directly; Save; the item shows "Self-pickup, pay at pickup". |
 | F12 | Open the screen again on a saved item. | It opens on the earlier choice (the address or the payment option selected). |
