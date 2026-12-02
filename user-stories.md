@@ -1440,8 +1440,8 @@
 > - **Lost item.** When the courier or support reports the item lost, both parties are told "Item cannot be located. Dispute process initiated".
 > - **Contact support** says "Coming soon" until the support module (Sprint 11).
 > - **Not built here:**
->   - the delivery-attempt notification and reschedule (US-032);
->   - the refund after a loss (needs escrow, US-091);
+>   - the delivery-attempt notification and reschedule (US-032; **built 2026-12-01**);
+>   - the refund after a loss (needs escrow, US-091; **built by US-032, 2026-12-01**);
 >   - the tracking card on the order details page (US-023). Until then the buyer opens tracking from the notifications.
 **As a** buyer  
 **I want to** track my shipment in real-time  
@@ -1581,6 +1581,13 @@
 
 ### US-032: Failed Delivery and Rescheduling
 > **Update (2026-10-25, Shiprocket):** Failed delivery (NDR) and return-to-origin (RTO) handling follow Shiprocket's model (US-122, open item 7).
+
+> **Built (2026-12-01, Sprint 6 LLD Part H, H.9):** backend and mobile (the owner added the mobile screen, LLD G18). Plan: `Documents/US-Implementation-Plans/US-032-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-032-Testing-Guide.md`.
+> - **A failed attempt** ("Undelivered" from the courier) records the courier's reason (buyer unavailable, address issue, refused, other) and gives the buyer `NDR_RESPONSE_HOURS` (24) to reschedule. The buyer gets "Delivery attempt failed. Reschedule by {time}", with "This is your last delivery attempt" before the last one, and the message opens the Reschedule Delivery screen.
+> - **Reschedule Delivery** shows "Attempt n of 3" as a progress bar, the 7 days from tomorrow and three preferred time slots. The buyer may correct address line 2, the landmark and the phone; city, state and pincode cannot change (support handles a new pincode). The courier is asked first: a refusal answers `ERROR_INVALID_RESCHEDULE_TIME`, and an unreachable courier answers the new `ERROR_LOGISTICS_UNAVAILABLE`. On success the screen shows the new expected date. Tracking also offers "Reschedule delivery" while the window is open.
+> - **No answer in 24 hours:** the courier tries again the next working day (owner decision).
+> - **After the third failure** the item goes back to the seller and the courier is asked for the return (asked again by a job if it cannot be reached). Buyer and seller are told, and the buyer is refunded through escrow. A lost item is also refunded in full now. Refund amounts (owner decision): everything, except the shipping when an attempt failed through the buyer (unavailable or refused); the kept shipping is booked in escrow as a fee. The seller is told when the returned item is back.
+> - **Not built:** a delivery to another pincode (support), relisting after a return (US-125 / Sprint 7), and checking the Shiprocket NDR call against the live API (LLD G19).
 **As a** buyer  
 **I want to** reschedule delivery if I'm unavailable  
 **So that** I don't miss my delivery
