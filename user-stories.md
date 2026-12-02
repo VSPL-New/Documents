@@ -1181,7 +1181,7 @@
 
 ### US-023: Order Creation and Tracking
 > **Built (2026-12-01, Sprint 5 LLD Part H, H.3):**
-> - **My Orders** (Profile → My Orders): the buyer's orders newest first with the status, seller, date and **Track order** / **Confirm Delivery** / **Rate seller** (coming soon). Filters and the 2-year history are US-070.
+> - **My Orders** (Profile → My Orders): the buyer's orders newest first with the status, seller, date and **Track order** / **Confirm Delivery** / **Rate seller** (coming soon). Filters and the 2-year history were added by US-070.
 > - **Order Details** (from My Orders, the order confirmation, Incoming Orders and the notifications): status, "Arriving tomorrow" (date only), four progress steps with times and the courier's place, courier and AWB, **Track live shipment**, the item and its condition, "Payment protected" or "Not protected by escrow" (Pay at Pickup), Sold by / Bought by with **Chat**, address, payment summary, photos, timeline.
 > - **Stale tracking:** after 24 hours without a change the page shows the warning and Contact support (coming soon, Sprint 11).
 > - **Notifications:** awaiting pickup, cancelled and returned to the seller, in addition to the shipping steps (US-029) and delivery and completion (US-030, US-031).
@@ -3064,6 +3064,13 @@
 ---
 
 ### US-070: View Order History
+> **Built (2026-12-01, Sprint 5 LLD Part I, I.3):** backend and mobile.
+> - **My Orders** (Profile → My Orders) now has the status chips All, Active, Completed, Cancelled and Returned, 20 orders a page, the last 2 years, newest first; a chip that has no orders says so. An admin-deleted order is hidden and never removed; a suspended or renamed seller still shows with the name stored on the order.
+> - **Sold Orders** (Profile → Selling, after Incoming Orders) is the seller's order history: the orders on the seller's items with the same chips, showing "Bought by {name}". A tap opens the order details. This is where completed, cancelled and returned orders go after they leave Incoming Orders (US-112).
+> - **Error:** `ERROR_LOADING_ORDERS` ("Unable to load orders. Refresh").
+> - **Not yet:** return and dispute actions (Sprints 7 and 8); Order Details keeps "Report an issue" and "Get help" as coming soon. Hindi texts need native review.
+> - Plan: `Documents/US-Implementation-Plans/US-070-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-070-Testing-Guide.md`.
+
 **As a** user  
 **I want to** view all my past and active orders  
 **So that** I can track purchases and reference previous transactions

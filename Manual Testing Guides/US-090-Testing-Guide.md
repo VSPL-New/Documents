@@ -129,7 +129,7 @@ does not touch the cart, the listing flow or any API.
 |---|---|
 | Creating a real order (pay for a cart) and its history replay | US-021 |
 | The buyer's order details, timeline, status texts and notifications (English and Hindi) | US-023 |
-| Order history list | US-070 |
+| Order history list | Built by US-070 (see its testing guide) |
 | Escrow held until completed or disputed | US-091, US-024 |
 | Auto-complete after 7 days | US-024 (Sprint 6) |
 | Refund on cancellation; cancelling a paid order | Sprint 7 (US-058, US-059) |

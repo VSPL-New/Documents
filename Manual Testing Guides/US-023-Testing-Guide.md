@@ -101,8 +101,9 @@ SELECT user_id, event_type, body, deep_link FROM notifications WHERE dedupe_key 
 **Expect:** newest order first. Each card: "Order VX-…", the status chip, the image, title, total, "Sold by {seller}",
 "Ordered {date}". **Track order** on delivery orders (not cancelled); **Confirm Delivery** while the buyer checks a
 delivered item; **Rate seller** once completed (coming soon). Tapping a card opens Order Details. With more than 20
-orders the next page loads on scroll. With none: "You haven't placed any orders yet". With the backend down: "Could
-not load your orders" and **Retry**.
+orders the next page loads on scroll. With none: "You haven't placed any orders yet". With the backend down: "Unable to load
+orders. Refresh" and **Retry** (text changed by US-070). The status chips under the title are US-070 (TC-001 to TC-004
+of its guide).
 
 ## TC-002 — Order Details for the Buyer, In Transit
 
@@ -216,5 +217,5 @@ Run the two commands in the Settings table. **Expect:** all pass.
 | Call button | Calls are not offered from order details (plan G8) | When calls are enabled for orders |
 | "Paid via UPI", Download invoice | The payment method is not stored; no invoice story yet (plan G9) | Sprint 10 (to confirm) |
 | Report an issue, Get help, Contact support | Disputes and support (plan G10) | Sprint 8, Sprint 11 |
-| My Orders filter chips, 2-year history window | US-070 | Sprint 5 backlog |
+| My Orders filter chips, 2-year history window | Built by US-070: see the US-070 testing guide | Done |
 | Real Shiprocket courier data | Needs the live account (Sprint 6 LLD G7, G19) | Production switch |
