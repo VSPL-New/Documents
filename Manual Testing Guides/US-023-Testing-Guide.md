@@ -172,8 +172,9 @@ A completed, cancelled or self-pickup order is never stale.
 
 1. Book the pickup (US-027). **Expect:** the buyer gets "Order update" / "Your order is awaiting pickup by the courier";
    tapping opens Order Details.
-2. Simulate delivery failures until `RETURN_TO_SELLER` (US-032 path, or the dev simulation). **Expect:** "Your item is
-   being returned to the seller"; chip "Return".
+2. Simulate delivery failures until `RETURN_TO_SELLER` (US-032 path, or the dev simulation). **Expect:** chip "Return".
+   Since US-032 the buyer's message is "Item returned to seller" / "Item returned to seller. Refund initiated"
+   (`DELIVERY_RETURNING`), which replaces the plain "Your item is being returned to the seller" order update.
 3. Let a Pay at Pickup order expire (US-022 no-show). **Expect:** only "Order cancelled…" (`ORDER_PICKUP_CANCELLED`),
    no second "Your order was cancelled".
 4. Switch the app to Hindi. **Expect:** the Hindi texts.
