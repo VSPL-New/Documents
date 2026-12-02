@@ -471,7 +471,7 @@ POST /api/v1/orders
 ## Get Orders
 
 ```http
-GET /api/v1/orders
+GET /api/v1/orders?role=BUYER|SELLER&filter=ACTIVE|COMPLETED|CANCELLED|RETURNED&page=0&size=20
 ```
 
 ---

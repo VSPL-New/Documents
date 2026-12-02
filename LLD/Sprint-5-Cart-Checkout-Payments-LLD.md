@@ -21,6 +21,7 @@
 | 0.8 | 2026-11-30 | US-021 (Buyer Makes Payment, Escrow) built, backend and mobile: as-built notes in E.8 (`V53__checkouts.sql`, the four checkout endpoints, `OrderCreationPort`, per-line transactions, expiry and recovery jobs, `FeeCalculator`, `PUBLISHED -> ORDER_CREATED`, the foreign key `fk_orders_checkout`, a two-step checkout screen). G1 to G11 of the US-021 plan were agreed by the product owner. G10 done (HLD endpoint names replaced). |
 | 0.9 | 2026-12-01 | US-022 (Self-Pickup Payment Options) built, backend and mobile: as-built notes in F.3 (`V56__pay_at_pickup.sql`, the seller switch `listings.pay_at_pickup_enabled`, `POST /checkouts/{id}/confirm`, orders with no escrow and no fee, the line status `DROPPED`, the 48-hour no-show cancel with a listing release `ORDER_CREATED -> PUBLISHED`). G1 to G12 of the US-022 plan were agreed by the product owner. E.8 row 13 (the refusal `ERROR_CHECKOUT_PICKUP_PAYMENT`) is superseded; G11 is done. |
 | 1.0 | 2026-12-01 | US-023 (Order Creation and Tracking) built, backend and mobile: as-built notes in H.3 (`GET /orders/{id}` for buyer and seller following the Figma Make "Order Details", the buyer's `GET /orders` and the Make "My Orders" list, four progress steps, the extra `ORDER_STATUS_CHANGED` statuses, `order.updated` on order moves). G1 to G10 of the US-023 plan were agreed by the product owner; the list part of Part I is built early (plan G1), US-070 adds the filters and history rules. |
+| 1.1 | 2026-12-01 | US-070 (View Order History) built, backend and mobile: as-built notes in I.3 (`GET /orders` gains `filter` and `role`, the 2-year window and the `ORDER_PAGE_SIZE` setting; `OrderHistoryService`; `ERROR_LOADING_ORDERS`; filter chips on My Orders and a new Sold Orders screen for sellers). G1 to G11 of the US-070 plan were agreed by the product owner. **G12 (buyer list only) is superseded:** the seller's order list is built here. No migration. |
 
 **Reference Documents:**
 - [Sprint-plan.md](../Sprint-plan.md) - Sprint 5 section
@@ -891,7 +892,7 @@ Built on `feature/US-023-order-details` in valuex-backend and valuex-mobile ([pl
 | Timeline (AC2) | The history rows mapped to `BuyerOrderStatus`, consecutive duplicates dropped, oldest first. |
 | Stale (EC1, EC2, VR4) | The courier flags of `OrderTrackingService` (reused), plus: a delivery order in `SHIPPING_MODE_SELECTED` to `DELIVERY_FAILED` whose `updated_at` is older than `TRACKING_STALE_HOURS` is stale with `WARNING_TRACKING_DELAYED`. Stale or an exception adds `CONTACT_SUPPORT`. |
 | Actions | `TRACK` (delivery order with a shipment), `CONFIRM_RECEIPT` (buyer, `BUYER_PROOF_PENDING`/`BUYER_CONFIRMATION_PENDING`), `RATE_SELLER` (buyer, completed), `CONTACT_SELLER` (buyer), `CONTACT_SUPPORT`. |
-| `GET /orders` (G1, from Part I) | The caller's buyer orders, newest first (`created_at`, `id`), `size` default 20, capped at 50, deleted orders hidden. Row: `orderId`, `orderNumber`, `createdAt`, `imageUrl`, `title`, `counterpartyName` (stored seller name), `buyerStatus`, `totalAmount`, `actions` (`TRACK` unless cancelled, `CONFIRM_RECEIPT`, `RATE_SELLER`). No `filter` and no 2-year window yet (US-070). |
+| `GET /orders` (G1, from Part I) | The caller's buyer orders, newest first (`created_at`, `id`), `size` default 20, capped at 50, deleted orders hidden. Row: `orderId`, `orderNumber`, `createdAt`, `imageUrl`, `title`, `counterpartyName` (stored seller name), `buyerStatus`, `totalAmount`, `actions` (`TRACK` unless cancelled, `CONFIRM_RECEIPT`, `RATE_SELLER`). **US-070 added `filter`, `role` and the 2-year window to this endpoint; see I.3.** |
 | Ports | `OrderListingPort.conditionOf(listingId)` (G7) and `OrderPartyDirectoryPort.isVerified(userId)` (G5); `PackingService.submittedProofs(orderId, party)` serves both photo lists. |
 | Notifications (AC4, G4) | `TrackingNotificationListener` also sends `ORDER_STATUS_CHANGED` for `PICKUP_SCHEDULED` ("Your order is awaiting pickup by the courier"), `CANCELLED` ("Your order was cancelled") and `RETURN_TO_SELLER` ("Your item is being returned to the seller"), deep link `/orders/{id}`; the shipping statuses keep `/orders/{id}/tracking`. A Pay at Pickup no-show cancel (`CANCEL_PICKUP_NO_SHOW`) sends nothing more, as `ORDER_PICKUP_CANCELLED` already tells both parties. Completion keeps `ORDER_CONFIRMED`/`ORDER_AUTO_CONFIRMED` (US-031). `ORDER_PLACED` now opens `/orders/{id}`. |
 | Realtime | `OrderRealtimeListener` also publishes `order.updated` `{orderId, orderState}` to both parties on `OrderStatusChangedEvent`. |
@@ -908,7 +909,7 @@ Built on `feature/US-023-order-details` in valuex-backend and valuex-mobile ([pl
 | `GET /orders?filter=ACTIVE\|COMPLETED\|CANCELLED\|RETURNED&page=0&size=20` | The caller's **buyer** orders, newest first, 20 per page, `metadata` with `page`, `size`, `totalElements`, `totalPages` |
 | `GET /orders/{id}` | Part H |
 
-Each row: `orderId`, `orderNumber`, `createdAt`, `imageUrl`, `title`, `counterpartyName` (seller for a buyer), `buyerStatus`, `totalAmount`. The seller's own list is **US-112 (Sprint 6)**, so for Sprint 5 `GET /orders` serves buyers; the story says "seller/buyer name" and the seller side arrives with US-112 (G12).
+Each row: `orderId`, `orderNumber`, `createdAt`, `imageUrl`, `title`, `counterpartyName` (seller for a buyer), `buyerStatus`, `totalAmount`. The seller's own list is **US-112 (Sprint 6)**, so for Sprint 5 `GET /orders` serves buyers; the story says "seller/buyer name" and the seller side arrives with US-112 (G12). **Superseded: US-070 also serves the seller (`role=SELLER`); see I.3.**
 
 Filters map to `OrderState` sets in one `OrderHistoryFilter` enum: `ACTIVE` (everything between `PAYMENT_SUCCESS` and `BUYER_CONFIRMATION_PENDING`, plus `SHIPPING_MODE_SELECTED`, disputes and delivery failures), `COMPLETED` (`COMPLETED`), `CANCELLED` (`CANCELLED`), `RETURNED` (`RETURN_REQUESTED`, `RETURN_TO_SELLER`). Index `idx_order_buyer_created` plus a status filter is enough at the expected volume; if a user has hundreds of orders the keyset can replace the offset (not built).
 
@@ -917,6 +918,23 @@ Rules: sorted newest first; page size `ORDER_PAGE_SIZE` (20); history kept 2 yea
 ## I.2 Mobile
 
 `OrdersScreen` (route `/orders`, entered from the Profile hub "My Orders" row and the order confirmation): filter chips, infinite scroll, empty state "You haven't placed any orders yet", error state with Refresh, tap opens Part H. Texts: `ERROR_LOADING_ORDERS`, `NO_ORDERS_FOUND`.
+
+## I.3 As built (2026-12-01)
+
+Built on `feature/US-070-order-history` in valuex-backend and valuex-mobile ([plan](../US-Implementation-Plans/US-070-Implementation-Plan.md), gaps G1 to G11 agreed 2026-12-01). No migration: `orders.deleted_at`, `orders.seller_display_name` and `idx_order_buyer_created` exist from V45. US-023 had already built the list (plan G1); this story adds the rules below.
+
+| Item | As built |
+|---|---|
+| `GET /orders` | `OrderDetailController.list` → `OrderHistoryService.list` (a new class, so `OrderDetailService` stays about the details; the plan named `OrderDetailService`). Query: `role` `BUYER` (default) or `SELLER`, `filter` `ACTIVE`/`COMPLETED`/`CANCELLED`/`RETURNED` (none = every order), `page`, `size` (none = the `ORDER_PAGE_SIZE` setting, 20; capped at 50). Both are read as text and refused with `ERROR_VALIDATION` (400) when unknown, as `bucket` is for Incoming Orders (an enum parameter would have given a 500). |
+| Filters | `OrderHistoryFilter`: `COMPLETED` = `COMPLETED`; `CANCELLED` = `CANCELLED`, `PAYMENT_FAILED`; `RETURNED` = `RETURN_REQUESTED`, `RETURN_TO_SELLER`; `ACTIVE` = every other state (`EnumSet.complementOf`), so disputes, a lost shipment and a failed delivery attempt are Active and no order is missing from the filters (G2). A test checks every state is in exactly one filter. |
+| Window and hiding | Only orders created in the last 2 years (`HISTORY_YEARS`, from `created_at`, G8); older orders still open by id. Admin-deleted orders (`deleted_at`) are hidden from the list and by id, never removed. |
+| Queries | `OrderRepository.findBuyerHistory` and `findSellerHistory`: `status in :states and created_at >= :since`, newest first (`created_at`, `id` descending); the seller query uses `idx_order_seller_status`. Offset paging; a keyset is not built. |
+| Rows | `OrderSummaryResponse` as in H.3. For `role=SELLER`, `counterpartyName` is the buyer's display name (one batch lookup through `OrderPartyDirectoryPort`, null when the account has no name) and `actions` is empty (G10). The buyer's list still shows the stored seller name, so a suspended or renamed seller does not change an old order. |
+| Setting | `CheckoutSetting.ORDER_PAGE_SIZE` (20, range 10 to 50); no row is seeded, a missing value falls back to the default. |
+| Error | `ERROR_LOADING_ORDERS` (500, "Unable to load orders. Refresh") when the database read fails: a new `InternalErrorException` with a handler in `GlobalExceptionHandler`. |
+| Metric | `orders.history.list{role, filter}` (`filter` is `all` when none). |
+| Mobile | `MyOrdersScreen({role})`: status chips All, Active, Completed, Cancelled, Returned under the title (they scroll sideways when large text does not fit); choosing one reloads from page one and clears the old list at once; an answer for a chip that was left is ignored. Empty texts: `NO_ORDERS_FOUND` for All, "No {filter} orders" for a chip (G4), "You haven't sold anything yet" for sold. Error: "Unable to load orders. Refresh" with Retry. **Sold Orders** (`/seller/orders/history`, Profile > Selling, after Incoming Orders): the same screen with `role=SELLER`, title "Sold Orders", "Bought by {name}", no card buttons; a tap opens the order details in the seller view (G10, G11). `OrderSummary.sellerName` became `counterpartyName`. The status chip of a card now wraps, which fixed an overflow at 200 % Hindi text on a 320 px screen. `SELLER_ORDERS=mock` serves buyer orders in every status and three sold orders, and the chips filter them. |
+| Not built | Return and dispute actions on the list (Sprints 7 and 8; Order Details keeps "Report an issue" and "Get help" as coming soon, G7). Keyset paging. |
 
 ---
 
@@ -1136,7 +1154,7 @@ Coverage target above 90% for new and changed code in each story (CLAUDE.md rule
 | G9 (Decided 2026-11-20) | Where escrow money is held. | A third-party escrow provider, not chosen yet: `EscrowProviderPort` with an `internal` adapter now (D.2a). Payment keeps `PAYMENT_SUCCESS`; escrow states live on the escrow account. Open risk G9a: the provider may also change how the buyer pays. **Built 2026-11-30:** the port has `hold` only for now (D.5). |
 | G10 (Confirmed 2026-11-20) | HLD endpoint names `/payments/initiate` and `/payments/{id}/retry`. | Replace with `POST /checkouts/{id}/payment`; update the HLD. Confirm. |
 | G11 (Confirmed 2026-11-20, built 2026-12-01) | No-show on pay-at-pickup. | Auto-cancel after 48 hours (setting). Confirm. Built by US-022 (F.3 row 10). |
-| G12 (Confirmed 2026-11-20) | US-070 says "seller/buyer name"; the seller list is US-112 (Sprint 6). | Buyer list now. Confirm. |
+| G12 (Confirmed 2026-11-20) | US-070 says "seller/buyer name"; the seller list is US-112 (Sprint 6). | Buyer list now. Confirm. **Superseded 2026-12-01 (US-070 plan G3, option b):** the seller's order list is built with US-070 as `role=SELLER` (I.3). |
 | G13 (Agreed 2026-11-20) | GST on the platform fee. | Use `TaxSettingsService`; the tax rule is a finance decision. |
 | G14 (Agreed 2026-11-20) | Payout table does not exist before US-024. | `PendingPayoutPort` returns false until then. |
 | G15 (Confirmed 2026-11-20) | Should a seller without a payout method be blocked earlier than release? | Do not block; warn and wait in escrow. Confirm. |
