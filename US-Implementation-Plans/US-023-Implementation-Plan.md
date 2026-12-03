@@ -86,49 +86,49 @@
 ## 4. Implementation Steps
 
 ### 4.0 Workflow (CLAUDE.md §5)
-- [x] Create `feature/US-023-order-details` in valuex-backend and valuex-mobile from up-to-date `main` (new worktrees; do not touch the main checkouts, which hold US-022 work).
-- [x] Follow `Documents/CODING_STANDARDS.md`.
+- [ ] Create `feature/US-023-order-details` in valuex-backend and valuex-mobile from up-to-date `main` (new worktrees; do not touch the main checkouts, which hold US-022 work).
+- [ ] Follow `Documents/CODING_STANDARDS.md`.
 
 ### 4.1 Database
-- [x] No migration expected. `order_items` has `title`, `image_url`, `price`; `order_status_history` has the timeline; addresses are snapshots on `orders`. Condition comes through a listing port (G7). If G9 records the payment method, a column is added then.
+- [ ] No migration expected. `order_items` has `title`, `image_url`, `price`; `order_status_history` has the timeline; addresses are snapshots on `orders`. Condition comes through a listing port (G7). If G9 records the payment method, a column is added then.
 
 ### 4.2 Backend: order details
-- [x] `order.application.dto.OrderDetailResponse` (records for item, party, progress step, shipment, address, payment, flags).
-- [x] `order.application.service.OrderDetailService.view(userId, orderId)`:
+- [ ] `order.application.dto.OrderDetailResponse` (records for item, party, progress step, shipment, address, payment, flags).
+- [ ] `order.application.service.OrderDetailService.view(userId, orderId)`:
   - reads the order (buyer or seller; deleted or another user's → `ERROR_ORDER_NOT_FOUND`), the item, the history, and the shipment through the existing `ShipmentTrackingPort`;
   - builds `progress` with a package-private `OrderProgress` helper (unit-tested per state, delivery and self-pickup);
   - decides `actions` (one `OrderDetailActions` helper, reusing `ReceiptService.CONFIRM_RECEIPT`/`RATE_SELLER` and the tracking flags);
   - photos through `PackingService.sellerProofs` and `OrderEvidencePort.links` for the receipt photos;
   - names through `OrderPartyDirectoryPort.displayNames`.
-- [x] `order.api.OrderDetailController`: `GET /api/v1/orders/{orderId}` (OpenAPI lists 404).
-- [x] Metrics `orders.detail.view{viewer}`.
+- [ ] `order.api.OrderDetailController`: `GET /api/v1/orders/{orderId}` (OpenAPI lists 404).
+- [ ] Metrics `orders.detail.view{viewer}`.
 
 ### 4.3 Backend: notifications and realtime
-- [x] `TrackingNotificationCopy` / `TrackingNotificationListener`: `ORDER_STATUS_CHANGED` also for `PICKUP_SCHEDULED` ("Awaiting pickup"), `COMPLETED`, `CANCELLED`, `RETURN_TO_SELLER` (G4); buyer only, dedupe per order and state, deep link `/orders/{id}` for these (the shipping ones keep `/tracking`).
-- [x] `OrderRealtimeListener`: also `order.updated` with `{orderId, orderState}` on `OrderStatusChangedEvent`, to buyer and seller.
-- [x] `OrderNotificationCopy.orderLink`: `ORDER_PLACED` opens `/orders/{id}` (was `/tracking`).
+- [ ] `TrackingNotificationCopy` / `TrackingNotificationListener`: `ORDER_STATUS_CHANGED` also for `PICKUP_SCHEDULED` ("Awaiting pickup"), `COMPLETED`, `CANCELLED`, `RETURN_TO_SELLER` (G4); buyer only, dedupe per order and state, deep link `/orders/{id}` for these (the shipping ones keep `/tracking`).
+- [ ] `OrderRealtimeListener`: also `order.updated` with `{orderId, orderState}` on `OrderStatusChangedEvent`, to buyer and seller.
+- [ ] `OrderNotificationCopy.orderLink`: `ORDER_PLACED` opens `/orders/{id}` (was `/tracking`).
 
 ### 4.4 Mobile: order details
-- [x] `features/order/domain/entities/order_detail.dart`, `domain/repositories/order_detail_repository.dart`, `data/order_detail_repository_impl.dart`, `data/mock_order_detail_repository.dart` (`SELLER_ORDERS=mock`).
-- [x] `presentation/providers/order_detail_providers.dart` (`OrderDetailController`, refresh on `order.updated` for this order, pull to refresh).
-- [x] `presentation/details/order_details_screen.dart` and widgets: `OrderHeroCard` (gradient, chip, ETA, four-step progress, Track live shipment), `OrderItemCard`, `EscrowProtectionCard`, `SoldByCard` (or `BoughtByCard` for the seller), `OrderAddressCard`, `PaymentSummaryCard`, the photo rows, and the bottom **Report an issue** / **Get help** buttons ("coming soon").
-- [x] Stale and exception banners reuse the tracking texts (`WARNING_TRACKING_DELAYED`, `ERROR_SHIPMENT_EXCEPTION`) and offer Contact support (coming soon, as on tracking).
-- [x] Routes: `RouteNames.orderDetails(id)` / `/orders/:orderId`; deep links `/orders/{id}` in `notification_deep_links.dart`.
-- [x] Entry points:
+- [ ] `features/order/domain/entities/order_detail.dart`, `domain/repositories/order_detail_repository.dart`, `data/order_detail_repository_impl.dart`, `data/mock_order_detail_repository.dart` (`SELLER_ORDERS=mock`).
+- [ ] `presentation/providers/order_detail_providers.dart` (`OrderDetailController`, refresh on `order.updated` for this order, pull to refresh).
+- [ ] `presentation/details/order_details_screen.dart` and widgets: `OrderHeroCard` (gradient, chip, ETA, four-step progress, Track live shipment), `OrderItemCard`, `EscrowProtectionCard`, `SoldByCard` (or `BoughtByCard` for the seller), `OrderAddressCard`, `PaymentSummaryCard`, the photo rows, and the bottom **Report an issue** / **Get help** buttons ("coming soon").
+- [ ] Stale and exception banners reuse the tracking texts (`WARNING_TRACKING_DELAYED`, `ERROR_SHIPMENT_EXCEPTION`) and offer Contact support (coming soon, as on tracking).
+- [ ] Routes: `RouteNames.orderDetails(id)` / `/orders/:orderId`; deep links `/orders/{id}` in `notification_deep_links.dart`.
+- [ ] Entry points:
   - US-112 seller card details button (replaces "coming soon");
   - order confirmation screen (US-021) "View order";
   - `ORDER_PLACED` and the new `ORDER_STATUS_CHANGED` notifications;
   - the My Orders list (G1).
-- [x] English and Hindi ARB strings; 48 dp targets, headings, 200 % text at 320 px.
+- [ ] English and Hindi ARB strings; 48 dp targets, headings, 200 % text at 320 px.
 
 ### 4.5 Mobile: My Orders (only if G1 is agreed)
-- [x] `GET /api/v1/orders?page&size` buyer list (LLD I.1 rows) and `OrdersScreen` at `/orders` from the Profile hub "My Orders" row: Make cards (order ID, status chip, image, title, price, seller, date) with **Track Order**, **Confirm Delivery** (`CONFIRM_RECEIPT`), **Rate Seller** (coming soon); tapping a card opens Order Details.
+- [ ] `GET /api/v1/orders?page&size` buyer list (LLD I.1 rows) and `OrdersScreen` at `/orders` from the Profile hub "My Orders" row: Make cards (order ID, status chip, image, title, price, seller, date) with **Track Order**, **Confirm Delivery** (`CONFIRM_RECEIPT`), **Rate Seller** (coming soon); tapping a card opens Order Details.
 
 ### 4.6 Final steps (CLAUDE.md §5)
-- [x] Backend `mvn clean verify` (JaCoCo above 90 % on new and changed code), Checkstyle, SonarQube; fix every issue.
-- [x] Mobile `flutter analyze --no-pub`, `dart format` (after `.dart_tool/package_config.json` is in place), `flutter test --coverage --dart-define=SKIP_PIXEL_CONTRAST=true`.
-- [x] Tally against Section 6; testing guide `Documents/Manual Testing Guides/US-023-Testing-Guide.md`.
-- [x] Docs: Sprint 5 LLD H.3 "As built", Sprint 6 hand-off rows (A.8, D, I.7, J.7), `Sprint-plan.md`, `user-stories.md`, the US-112/US-029 guides' "Not testable yet" rows.
+- [ ] Backend `mvn clean verify` (JaCoCo above 90 % on new and changed code), Checkstyle, SonarQube; fix every issue.
+- [ ] Mobile `flutter analyze --no-pub`, `dart format` (after `.dart_tool/package_config.json` is in place), `flutter test --coverage --dart-define=SKIP_PIXEL_CONTRAST=true`.
+- [ ] Tally against Section 6; testing guide `Documents/Manual Testing Guides/US-023-Testing-Guide.md`.
+- [ ] Docs: Sprint 5 LLD H.3 "As built", Sprint 6 hand-off rows (A.8, D, I.7, J.7), `Sprint-plan.md`, `user-stories.md`, the US-112/US-029 guides' "Not testable yet" rows.
 - [ ] Ask the user before commit, push and pull requests.
 
 ## 5. Test Plan
@@ -155,20 +155,20 @@
 
 | Item | Where handled | Done |
 |---|---|---|
-| AC1: My Orders with status | G1 (list), `buyerStatus` chip | [x] |
-| AC2: timeline with timestamps | `progress` + `timeline` on details; full timeline on Tracking | [x] |
-| AC3: shipping partner details | `shipment` block; Track live shipment | [x] |
-| AC4: push on status change | 4.3 (with US-029/030/031 messages) | [x] |
-| EC1: tracking not updated | `flags.stale`/`warning` banner (US-029 job) | [x] |
-| EC2: stuck for days | stale flag + `CONTACT_SUPPORT`; pickup SLA job | [x] |
-| EC3: same-seller items are separate orders | one order per item (US-021); integration test | [x] |
-| EC4: returned to seller | `RETURN` status, notification, progress | [x] |
-| VR1/VR2: sequential, ordered timestamps | `OrderProgress` from history; state machine | [x] |
+| AC1: My Orders with status | G1 (list), `buyerStatus` chip | [ ] |
+| AC2: timeline with timestamps | `progress` + `timeline` on details; full timeline on Tracking | [ ] |
+| AC3: shipping partner details | `shipment` block; Track live shipment | [ ] |
+| AC4: push on status change | 4.3 (with US-029/030/031 messages) | [ ] |
+| EC1: tracking not updated | `flags.stale`/`warning` banner (US-029 job) | [ ] |
+| EC2: stuck for days | stale flag + `CONTACT_SUPPORT`; pickup SLA job | [ ] |
+| EC3: same-seller items are separate orders | one order per item (US-021); integration test | [ ] |
+| EC4: returned to seller | `RETURN` status, notification, progress | [ ] |
+| VR1/VR2: sequential, ordered timestamps | `OrderProgress` from history; state machine | [ ] |
 | VR3: SLA (pickup 48 hours) | existing `PickupSlaJob` | n/a |
-| VR4: contact support when stale > 24 h | `CONTACT_SUPPORT` action (coming soon until Sprint 11) | [x] |
-| `WARNING_TRACKING_DELAYED`, `ERROR_SHIPMENT_EXCEPTION` | flags and banners | [x] |
-| Hand-offs: seller details button, seller proofs, buyer proofs to seller, not-protected block, `CONFIRM_RECEIPT` entry | 4.2, 4.4 | [x] |
-| Coverage above 90 %, Checkstyle and Sonar clean, testing guide, docs | 4.6 | [x] |
+| VR4: contact support when stale > 24 h | `CONTACT_SUPPORT` action (coming soon until Sprint 11) | [ ] |
+| `WARNING_TRACKING_DELAYED`, `ERROR_SHIPMENT_EXCEPTION` | flags and banners | [ ] |
+| Hand-offs: seller details button, seller proofs, buyer proofs to seller, not-protected block, `CONFIRM_RECEIPT` entry | 4.2, 4.4 | [ ] |
+| Coverage above 90 %, Checkstyle and Sonar clean, testing guide, docs | 4.6 | [ ] |
 
 ## 7. Open Gaps / Questions
 
@@ -186,26 +186,6 @@ All ten proposals were agreed by the product owner on 2026-12-01 and are now dec
 | G8 | **Chat and Call buttons.** Chat exists (US-013) per listing and buyer; calls are switched off (`valuex.calls.enabled=false`). | Chat opens the existing thread for the listing; Call shows only when calls are enabled, else hidden. |
 | G9 | **"Paid via UPI" and Download invoice**: payment method is not stored; no invoice story in Sprint 5/6. | Show "Paid on {date}" without method; Download invoice says coming soon (Sprint 10 invoices, to confirm). |
 | G10 | **Report an issue / Get help**: disputes Sprint 8, support Sprint 11. | Coming soon, as on tracking and receipt. |
-
-## 8. As Built (2026-12-01)
-
-Implemented on `feature/US-023-order-details` (valuex-backend, valuex-mobile; new worktrees from `origin/main`). Details in [Sprint 5 LLD H.3](../LLD/Sprint-5-Cart-Checkout-Payments-LLD.md#h3-as-built-2026-12-01). Deviations from this plan, and why:
-
-| Plan | As built | Why |
-|---|---|---|
-| Separate `seller` / `buyer` and `deliveryAddress` / `pickupAddress` | One `counterparty` and one `address` (name, masked phone, lines) | The page shows one of each; simpler for the app |
-| `payment.buyerFee` | `payment.fees` = total − item − shipping (never negative) | The order stores only those three amounts |
-| `OrderDetailActions` helper | Two small private methods in `OrderDetailService` | Too small to warrant a class |
-| `OrderEvidencePort.links` for the buyer photos | `PackingService.submittedProofs(orderId, party)`, also behind `sellerProofs` | Same rule (submitted, with a link) for both parties |
-| 4.3 `ORDER_STATUS_CHANGED` for `COMPLETED` | Not sent | G4 decision: `ORDER_CONFIRMED` / `ORDER_AUTO_CONFIRMED` already tell |
-| `CANCELLED` message | Not sent for a Pay at Pickup no-show (`CANCEL_PICKUP_NO_SHOW`) | `ORDER_PICKUP_CANCELLED` already tells both parties (US-022) |
-| Call shown when calls are enabled (G8) | Never shown on order details | The app has no global calls switch; call permission comes per listing from the listing page |
-| Stale "any open order unchanged for 24 hours" (H.1) | Delivery orders from `SHIPPING_MODE_SELECTED` to `DELIVERY_FAILED`, plus the courier flags | Self-pickup and orders waiting for the buyer are not stuck on the platform side |
-| Order confirmation "Track order" | Renamed **View order**, opens Order Details | Self-pickup orders have no tracking; the details link to it |
-| (not in plan) | Courier line "{courier} · AWB {awb}" in the hero | AC3: the shipping partner's details on the details page |
-| (not in plan) | `TrackingBanner` made public in `tracking_screen.dart` | Reused by Order Details instead of copying it |
-
-**Results:** backend `mvn clean verify` 5,167 tests pass, Checkstyle 0, JaCoCo 100 % lines on every new and changed class, SonarQube 0 issues in changed files (US-029's `ShiprocketDeliveryIntegrationTest` now expects 4 buyer status messages, the new one being awaiting pickup). Mobile: `flutter analyze` clean, 2,889 tests pass (the 2 known local `google_accessibility_test` failures aside), new and changed files 98 to 100 % covered, 93.0 % overall.
 
 ---
 

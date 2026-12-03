@@ -80,94 +80,94 @@
 ## 4. Implementation Steps
 
 ### 4.0 Workflow (CLAUDE.md §5)
-- [x] Create `feature/US-031-delivery-confirmation` in valuex-backend and valuex-mobile from up-to-date `main` after US-030 merges (rebase on `main`). Work in new worktrees, as for US-030.
-- [x] Follow `Documents/CODING_STANDARDS.md`.
+- [ ] Create `feature/US-031-delivery-confirmation` in valuex-backend and valuex-mobile from up-to-date `main` after US-030 merges (rebase on `main`). Work in new worktrees, as for US-030.
+- [ ] Follow `Documents/CODING_STANDARDS.md`.
 
 ### 4.1 Database (valuex-backend)
-- [x] `V54__delivery_confirmation.sql`:
+- [ ] `V54__delivery_confirmation.sql`:
   - `orders.completed_at TIMESTAMPTZ` and `orders.confirmed_by VARCHAR(10)` (`BUYER` | `SYSTEM`, CHECK), recorded on completion (G3);
   - `orders.confirm_idempotency_key VARCHAR(64)`: the key of the confirmation that completed the order (G1);
   - `orders.confirm_reminded_at TIMESTAMPTZ`: the reminder's "once" marker (G4).
 
 ### 4.2 Backend: order domain
-- [x] `OrderStateMachine`: constant `CONFIRM`, replacing the string literal.
-- [x] `Order`: fields above and `complete(Instant at, ConfirmedBy by, String key)`.
-- [x] `order.domain.ConfirmedBy` enum (`BUYER`, `SYSTEM`).
-- [x] `order.domain.OrderCompletedEvent(orderId, orderNumber, buyerId, sellerId, paymentOption, confirmedBy, completedAt)`, extending `DomainEvent` (HLD `OrderCompleted`).
-- [x] `OrderErrors`: `ALREADY_CONFIRMED = "ERROR_ALREADY_CONFIRMED"`, `DISPUTE_PENDING = "ERROR_DISPUTE_PENDING"`.
+- [ ] `OrderStateMachine`: constant `CONFIRM`, replacing the string literal.
+- [ ] `Order`: fields above and `complete(Instant at, ConfirmedBy by, String key)`.
+- [ ] `order.domain.ConfirmedBy` enum (`BUYER`, `SYSTEM`).
+- [ ] `order.domain.OrderCompletedEvent(orderId, orderNumber, buyerId, sellerId, paymentOption, confirmedBy, completedAt)`, extending `DomainEvent` (HLD `OrderCompleted`).
+- [ ] `OrderErrors`: `ALREADY_CONFIRMED = "ERROR_ALREADY_CONFIRMED"`, `DISPUTE_PENDING = "ERROR_DISPUTE_PENDING"`.
 
 ### 4.3 Backend: escrow hold port
-- [x] `order.application.port.EscrowHoldPort`: `boolean onHold(UUID orderId)`. It is true when the order's escrow account is `ADMIN_HOLD`, and false when there is no escrow (Pay at Pickup).
-- [x] Implemented in `escrow.infrastructure.order.EscrowHoldAdapter` (reads `EscrowAccountRepository`), the same pattern as `ShipmentTrackingAdapter`.
+- [ ] `order.application.port.EscrowHoldPort`: `boolean onHold(UUID orderId)`. It is true when the order's escrow account is `ADMIN_HOLD`, and false when there is no escrow (Pay at Pickup).
+- [ ] Implemented in `escrow.infrastructure.order.EscrowHoldAdapter` (reads `EscrowAccountRepository`), the same pattern as `ShipmentTrackingAdapter`.
 
 ### 4.4 Backend: confirmation service and API
-- [x] `order.application.service.OrderConfirmationService`:
+- [ ] `order.application.service.OrderConfirmationService`:
   - `confirm(UUID buyerId, UUID orderId, String idempotencyKey)`;
   - `autoConfirm(UUID orderId)`, used by the job.
 
   They share a private `completeLocked(order, actor, note)` that runs the J.2 moves per state, submits the buyer's draft proofs and calls `order.complete(...)`. The event is published inside the transaction and delivered after commit.
-- [x] The service owns the rules table in 3.1:
+- [ ] The service owns the rules table in 3.1:
   - a missing `Idempotency-Key` is accepted, but a repeat then answers `ERROR_ALREADY_CONFIRMED` (G1);
   - a key over 64 characters answers `ERROR_VALIDATION` 400.
-- [x] Response: `ReceiptViewResponse` of US-030, re-read after commit, with `actions: ["RATE_SELLER"]` once completed (G2). `ReceiptService.view` returns that action for a completed order instead of `[]`.
-- [x] `order.api.ReceiptController`: `POST /api/v1/orders/{orderId}/confirm-receipt`. It reads `@RequestHeader(value = "Idempotency-Key", required = false)` and validates the body `ConfirmReceiptRequest(@AssertTrue boolean confirmed)`. OpenAPI lists the refusals.
-- [x] Metrics: `buyer.orders.confirm{result}` (`completed`, `repeat`, `already`, `dispute`, `refused`) and `order.auto_confirmed` (LLD M.2).
+- [ ] Response: `ReceiptViewResponse` of US-030, re-read after commit, with `actions: ["RATE_SELLER"]` once completed (G2). `ReceiptService.view` returns that action for a completed order instead of `[]`.
+- [ ] `order.api.ReceiptController`: `POST /api/v1/orders/{orderId}/confirm-receipt`. It reads `@RequestHeader(value = "Idempotency-Key", required = false)` and validates the body `ConfirmReceiptRequest(@AssertTrue boolean confirmed)`. OpenAPI lists the refusals.
+- [ ] Metrics: `buyer.orders.confirm{result}` (`completed`, `repeat`, `already`, `dispute`, `refused`) and `order.auto_confirmed` (LLD M.2).
 
 ### 4.5 Backend: auto-confirmation job
-- [x] `order.infrastructure.persistence.OrderConfirmDueQueryRepository`:
+- [ ] `order.infrastructure.persistence.OrderConfirmDueQueryRepository`:
   - `lockDue(Instant now, int limit)`: native SQL on `idx_orders_confirm_due`, `FOR UPDATE SKIP LOCKED`;
   - `lockReminderDue(Instant now, int limit)`: `confirm_by` within 48 hours and `confirm_reminded_at IS NULL`.
-- [x] `order.application.service.OrderAutoConfirmService`:
+- [ ] `order.application.service.OrderAutoConfirmService`:
   - per due order, in its own transaction: skip if the escrow is on hold (`EscrowHoldPort`), else `autoConfirm`;
   - reminders: set `confirm_reminded_at` and publish `ReceiptReminderDueEvent`.
-- [x] `order.application.service.OrderAutoConfirmJob`, following the `PickupSlaJob` pattern:
+- [ ] `order.application.service.OrderAutoConfirmJob`, following the `PickupSlaJob` pattern:
   - `@Scheduled(fixedDelayString = "${valuex.order.job.auto-confirm-interval-ms:900000}")`, batch of 100;
   - property in `ValuexProperties`.
 
 ### 4.6 Backend: notifications
-- [x] `notification.application.listener.OrderConfirmationNotificationListener`, after commit, on `OrderCompletedEvent`. It follows the `TrackingNotificationListener` pattern:
+- [ ] `notification.application.listener.OrderConfirmationNotificationListener`, after commit, on `OrderCompletedEvent`. It follows the `TrackingNotificationListener` pattern:
   - `confirmedBy=BUYER`: `ORDER_CONFIRMED` to the seller, "Item received / {buyer} confirmed receipt of {orderNumber}" (G5);
   - `confirmedBy=SYSTEM`: `ORDER_AUTO_CONFIRMED` to buyer and seller with the `AUTO_RELEASE_NOTIFICATION` text (G6).
-- [x] On `ReceiptReminderDueEvent`: `RECEIPT_CONFIRM_REMINDER` to the buyer, "Confirm your item / {hours} hours left to confirm or report a problem", deep link `/orders/{id}/receipt`.
-- [x] `PushPolicy` and `PushCopy` rows for the three types (channel `orders`), in English and Hindi.
+- [ ] On `ReceiptReminderDueEvent`: `RECEIPT_CONFIRM_REMINDER` to the buyer, "Confirm your item / {hours} hours left to confirm or report a problem", deep link `/orders/{id}/receipt`.
+- [ ] `PushPolicy` and `PushCopy` rows for the three types (channel `orders`), in English and Hindi.
 
 ### 4.7 Backend: US-030 hand-offs (LLD I.7)
-- [x] Freeze the buyer proofs on completion (4.4).
-- [x] Retention (D.7 hand-off, G8):
+- [ ] Freeze the buyer proofs on completion (4.4).
+- [ ] Retention (D.7 hand-off, G8):
   - add `OrderEvidencePort.retain(Collection<UUID> mediaIds, Instant until)`;
   - on completion, set `media_assets.retention_until` to completion + 2 years for both parties' proofs.
-- [x] Tracking: `CONFIRM_RECEIPT` disappears after completion. This already happens, since the receipt states are left.
+- [ ] Tracking: `CONFIRM_RECEIPT` disappears after completion. This already happens, since the receipt states are left.
 
 ### 4.8 Mobile (valuex-mobile, `features/order`)
-- [x] `ReceiptRepository.confirm(String orderId, String idempotencyKey)`, in the impl (header `Idempotency-Key`) and in the sample repository, which completes the sample order.
-- [x] `ReceiptController.confirm()`:
+- [ ] `ReceiptRepository.confirm(String orderId, String idempotencyKey)`, in the impl (header `Idempotency-Key`) and in the sample repository, which completes the sample order.
+- [ ] `ReceiptController.confirm()`:
   - keeps one key per attempt (`uuid` v4), created when the dialog opens and reused on a network retry;
   - maps errors: `ERROR_ALREADY_CONFIRMED` reloads and shows "Item already confirmed"; `ERROR_DISPUTE_PENDING` shows "Cannot release payment during active dispute".
-- [x] `presentation/receipt/confirm_receipt_dialog.dart`, `ConfirmReceiptDialog`:
+- [ ] `presentation/receipt/confirm_receipt_dialog.dart`, `ConfirmReceiptDialog`:
   - step 1, "Confirm item received in good condition?", with **Cancel** and **Yes, continue**;
   - step 2, the `WARNING_CANNOT_UNDO` text "Once confirmed, you cannot dispute quality", with **Back** and **Confirm**;
   - a loading state on Confirm.
-- [x] `ReceiptScreen`:
+- [ ] `ReceiptScreen`:
   - **Confirm & Release Payment** (or **Confirm Item Received** for Pay at Pickup) opens the dialog instead of "coming soon";
   - on success, shows the completed view with "Thanks! The seller will be paid" (not for Pay at Pickup: "Thanks! The order is complete") and a rating card **Rate the seller** that shows "coming soon";
   - "Report a problem" disappears (already true when `actions` has no `REPORT_PROBLEM`).
-- [x] Notifications: text in English and Hindi for `ORDER_CONFIRMED`, `ORDER_AUTO_CONFIRMED` and `RECEIPT_CONFIRM_REMINDER`.
+- [ ] Notifications: text in English and Hindi for `ORDER_CONFIRMED`, `ORDER_AUTO_CONFIRMED` and `RECEIPT_CONFIRM_REMINDER`.
   - Deep links: the reminder opens `/orders/{id}/receipt`; `ORDER_AUTO_CONFIRMED` opens it for the buyer.
   - The seller's two messages open Incoming Orders (no seller order details until US-023).
   - `RECEIPT_` and `ORDER_` are already Orders-tab prefixes.
-- [x] l10n: all new strings in the English and Hindi ARB files. The dialog is accessible: focus order, 48 dp, 200% text.
+- [ ] l10n: all new strings in the English and Hindi ARB files. The dialog is accessible: focus order, 48 dp, 200% text.
 
 ### 4.9 Final steps (CLAUDE.md §5)
-- [x] Backend: `mvn clean verify` (JaCoCo above 90% on new and changed code), Checkstyle, SonarQube; fix every issue.
-- [x] Mobile: `flutter analyze --no-pub`, `dart format` **only after** `.dart_tool/package_config.json` is in place (US-030 lesson), `flutter test --coverage --dart-define=SKIP_PIXEL_CONTRAST=true`.
-- [x] Tally against Section 6; fix any gaps.
-- [x] Testing guide `Documents/Manual Testing Guides/US-031-Testing-Guide.md`.
-- [x] Docs:
+- [ ] Backend: `mvn clean verify` (JaCoCo above 90% on new and changed code), Checkstyle, SonarQube; fix every issue.
+- [ ] Mobile: `flutter analyze --no-pub`, `dart format` **only after** `.dart_tool/package_config.json` is in place (US-030 lesson), `flutter test --coverage --dart-define=SKIP_PIXEL_CONTRAST=true`.
+- [ ] Tally against Section 6; fix any gaps.
+- [ ] Testing guide `Documents/Manual Testing Guides/US-031-Testing-Guide.md`.
+- [ ] Docs:
   - LLD "J.7 As built" and the Part 0 rows;
   - the `Sprint-plan.md` row and the `user-stories.md` built note;
   - the US-030 guide's "Not testable yet" rows;
   - HLD 03 (the new `orders` columns).
-- [x] Ask the user before commit, push and pull requests.
+- [ ] Ask the user before commit, push and pull requests.
 
 ## 5. Test Plan
 
@@ -216,23 +216,23 @@
 
 | Item | Where handled | Done |
 |---|---|---|
-| AC1: prompt "Confirm item received in good condition?" | 4.8 dialog step 1 | [x] |
-| AC2: order becomes Completed | 4.4 | [x] |
-| AC3: escrow releases payment | `OrderCompletedEvent` (4.4); release in US-024 (G6) | [x] |
-| AC4: rate seller / be rated | `RATE_SELLER` action + rating card "coming soon" (G7) | [x] |
-| EC1: tap by mistake | two-step dialog; still irreversible | [x] |
-| EC2: damage noticed later | no reverse endpoint; support case (Sprint 11), shown in dialog text | [x] |
-| EC3: self-pickup buyer forgets | `confirm_by` from hand-over (US-030) + auto job | [x] |
-| EC4: auto-release before manual | row lock; loser `ERROR_ALREADY_CONFIRMED` | [x] |
-| VR1: one-time action | no reverse; idempotent repeat | [x] |
+| AC1: prompt "Confirm item received in good condition?" | 4.8 dialog step 1 | [ ] |
+| AC2: order becomes Completed | 4.4 | [ ] |
+| AC3: escrow releases payment | `OrderCompletedEvent` (4.4); release in US-024 (G6) | [ ] |
+| AC4: rate seller / be rated | `RATE_SELLER` action + rating card "coming soon" (G7) | [ ] |
+| EC1: tap by mistake | two-step dialog; still irreversible | [ ] |
+| EC2: damage noticed later | no reverse endpoint; support case (Sprint 11), shown in dialog text | [ ] |
+| EC3: self-pickup buyer forgets | `confirm_by` from hand-over (US-030) + auto job | [ ] |
+| EC4: auto-release before manual | row lock; loser `ERROR_ALREADY_CONFIRMED` | [ ] |
+| VR1: one-time action | no reverse; idempotent repeat | [ ] |
 | VR2: release within 24 hours | US-024 (`PAYOUT_SLA_HOURS`) | n/a |
-| VR3: auto-confirm after 7 days | 4.5 | [x] |
-| VR4: confirmation disables quality dispute | `REPORT_PROBLEM` gone after completion; Sprint 8 refuses quality disputes on `COMPLETED` | [x] |
-| `WARNING_CANNOT_UNDO` text | dialog step 2 | [x] |
-| `ERROR_ALREADY_CONFIRMED` 409 | 4.4 | [x] |
-| `ERROR_DISPUTE_PENDING` 409 | 4.3, 4.4 | [x] |
-| US-030 hand-offs: freeze photos, retention | 4.7 | [x] |
-| Coverage above 90%, Checkstyle and Sonar clean, testing guide, docs | 4.9 | [x] |
+| VR3: auto-confirm after 7 days | 4.5 | [ ] |
+| VR4: confirmation disables quality dispute | `REPORT_PROBLEM` gone after completion; Sprint 8 refuses quality disputes on `COMPLETED` | [ ] |
+| `WARNING_CANNOT_UNDO` text | dialog step 2 | [ ] |
+| `ERROR_ALREADY_CONFIRMED` 409 | 4.4 | [ ] |
+| `ERROR_DISPUTE_PENDING` 409 | 4.3, 4.4 | [ ] |
+| US-030 hand-offs: freeze photos, retention | 4.7 | [ ] |
+| Coverage above 90%, Checkstyle and Sonar clean, testing guide, docs | 4.9 | [ ] |
 
 ## 7. Open Gaps / Questions
 
@@ -252,26 +252,6 @@
 
 **Decisions (2026-11-30):** G1–G11 agreed as proposed: the reminder is built (G4), the story texts stay (G6), and the confirmation uses a standard two-step `AlertDialog` (G10).
 
-## 8. As Built (2026-11-30)
-
-Branches `feature/US-031-delivery-confirmation` in valuex-backend, valuex-mobile and Documents. The details are in LLD J.7.
-
-**Deviations from this plan, and why:**
-
-| Plan | As built | Why |
-|---|---|---|
-| 4.1 `V54__delivery_confirmation.sql` | `V55__delivery_confirmation.sql` | `main` had two V53 migrations (US-030 receipt, US-021 checkouts). The fix renames checkouts to V54 in its own PR (valuex-backend #110, approved 2026-11-30), which also gives `BuyerReceiptIntegrationTest` orders a real checkout for US-021's foreign key. |
-| 4.2 `OrderCompletedEvent` fields | `buyerName` added | The seller's `ORDER_CONFIRMED` text needs the buyer's name (G5). The service reads it through `OrderPartyDirectoryPort`. |
-| 4.4 `ReceiptController` | Base path changed to `/api/v1/orders/{orderId}`; US-030 routes unchanged | `confirm-receipt` is not under `/receipt`. |
-| 4.4 order of checks | `COMPLETED`, `DISPUTE_RAISED`, state allowed, then escrow hold | An order in transit with a hold answers "not allowed", not "dispute". |
-| 4.5 `lockDue` with `SKIP LOCKED` per batch | Pages read without locks in `(confirm_by, id)` order, then each order locked with `FOR UPDATE SKIP LOCKED` in its own transaction | A held order never blocks the pages after it, and one failure never rolls back the others. |
-| 4.5 reminder | Also skipped while the escrow is on hold | Asking the buyer to confirm an order they cannot confirm would mislead them. |
-| J.2 self-pickup moves | `REQUEST_BUYER_PROOF` also by the buyer; `TrackingNotificationListener` skips the "Your item is delivered" message for a buyer-made move | The buyer is completing the order at that moment, so the message would be wrong. |
-| 4.8 `ApiClient` | `post` gained a `headers` parameter | The `Idempotency-Key` header. |
-| 4.8 controller key | `beginConfirm()` makes a new key per dialog, kept only after a network failure | "Reused on a network retry", while a fresh attempt after a refusal gets a new key. |
-
-**Results:** see the US-031 testing guide (TC-016) and the pull requests.
-
 ---
 
-**Status:** Approved (2026-11-30) · Built (2026-11-30)
+**Status:** Approved (2026-11-30)
