@@ -2,7 +2,7 @@
 
 **Scope of this guide:** `valuex-ai` and `valuex-backend`. The mobile screens are not built yet (Sprint 13 LLD O8: they wait for the Design review), so every case is run over the API.
 
-**Not covered by US-039:** match percentage, labels and the 60% line (US-040); price, place, condition and rating filters and sorting (US-041).
+**Not covered by US-039:** match percentage, labels and the 60% line (added by US-040, see [its guide](US-040-Testing-Guide.md)); price, place, condition and rating filters and sorting (US-041).
 
 ## 1. Prerequisites
 
@@ -35,7 +35,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -F "image=@phone.jpg" "$BASE?nearCity=
 |---|---|---|---|
 | 1 | Premium required (default) | Restart without the stub; upload a photo | 403 `ERROR_PREMIUM_REQUIRED`; no call reaches `valuex-ai` |
 | 2 | Stub refused in production | Start with the `prod` profile and the stub on | Application fails to start |
-| 3 | Clear phone photo (AC1-AC2) | Upload a sharp photo of a phone | 200; `interpretedAs.category` is the phone category; chips for brand, colour and so on; live phones listed; no `match` field yet |
+| 3 | Clear phone photo (AC1-AC2) | Upload a sharp photo of a phone | 200; `interpretedAs.category` is the phone category; chips for brand, colour and so on; live phones listed, each with `match` (US-040) |
 | 4 | HEIC and PNG | Upload one of each | 200 |
 | 5 | Wrong type | Upload a GIF renamed to `.jpg`; then send no `image` part | 400 `ERROR_INVALID_IMAGE` |
 | 6 | Too large | Upload an 11 MB file | 413 `ERROR_IMAGE_TOO_LARGE` |
@@ -46,7 +46,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -F "image=@phone.jpg" "$BASE?nearCity=
 | 11 | Prohibited item | Photo of an item on the prohibited list (use a safe printed picture, for example of alcohol bottles) | 422 `ERROR_INAPPROPRIATE_IMAGE`; **is** counted |
 | 12 | Nothing similar | Photo of an item no listing resembles | 200; `advisory.code = NO_RESULTS_FOUND` |
 | 13 | Property | Photo of a house or flat | 200; no items; advisory message "Property search is by text" |
-| 14 | Similar items | Photo of an item whose exact category has no listings but a sibling category has | `relaxation.level` 2 or more, message "Showing similar items" |
+| 14 | Similar items | Photo of an item whose exact category has no listings but a sibling category has | `relaxation.level` 2 or more, message "Showing similar items"; since US-040 these are often partial matches with `NO_HIGH_MATCHES` |
 | 15 | Own and sold listings | Search for an item you sell yourself, and one just sold | Neither is listed |
 | 16 | Paging | `GET $BASE/{searchId}?page=1&size=5` | Next page; no `quota`; no new `valuex-ai` log line |
 | 17 | Edit chips | `PUT $BASE/{searchId}/chips` with `{"removeChipIds":["c2"]}`, then `{"attributes":[{"key":"color","valueCode":"<code>"}]}` | New results; edited chip has `source = USER`; no new Vision call |
