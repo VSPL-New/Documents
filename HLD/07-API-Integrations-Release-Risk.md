@@ -471,7 +471,7 @@ POST /api/v1/orders
 ## Get Orders
 
 ```http
-GET /api/v1/orders
+GET /api/v1/orders?role=BUYER|SELLER&filter=ACTIVE|COMPLETED|CANCELLED|RETURNED&page=0&size=20
 ```
 
 ---
@@ -497,6 +497,23 @@ POST /api/v1/orders/{id}/cancel
 ```http
 POST /api/v1/orders/{id}/confirm-receipt
 ```
+
+---
+
+## Reschedule a Failed Delivery (US-032)
+
+The buyer of the order only, while the failed delivery can still be rescheduled (Sprint 6 LLD H.3 and H.9).
+
+```http
+GET /api/v1/orders/{orderId}/delivery-reschedule
+POST /api/v1/orders/{orderId}/delivery-reschedule   {date, slot, phone?, addressLine2?, landmark?}
+```
+
+The POST answers with the order's tracking and its new estimate. The refusals are:
+- `ERROR_INVALID_RESCHEDULE_TIME` (422) for a date or slot that is not offered, or that the courier refused;
+- `ERROR_LOGISTICS_UNAVAILABLE` (503) when the courier cannot be reached;
+- `ERROR_MAX_ATTEMPTS_REACHED` (409) after the last attempt;
+- `ERROR_ORDER_ACTION_NOT_ALLOWED` (409) when no reschedule is waiting.
 
 ---
 

@@ -1180,6 +1180,14 @@
 ---
 
 ### US-023: Order Creation and Tracking
+> **Built (2026-12-01, Sprint 5 LLD Part H, H.3):**
+> - **My Orders** (Profile → My Orders): the buyer's orders newest first with the status, seller, date and **Track order** / **Confirm Delivery** / **Rate seller** (coming soon). Filters and the 2-year history were added by US-070.
+> - **Order Details** (from My Orders, the order confirmation, Incoming Orders and the notifications): status, "Arriving tomorrow" (date only), four progress steps with times and the courier's place, courier and AWB, **Track live shipment**, the item and its condition, "Payment protected" or "Not protected by escrow" (Pay at Pickup), Sold by / Bought by with **Chat**, address, payment summary, photos, timeline.
+> - **Stale tracking:** after 24 hours without a change the page shows the warning and Contact support (coming soon, Sprint 11).
+> - **Notifications:** awaiting pickup, cancelled and returned to the seller, in addition to the shipping steps (US-029) and delivery and completion (US-030, US-031).
+> - **Not yet:** seller rating, sales and reply time (Sprint 8); Call; "Paid via UPI" and invoices; Report an issue and Get help (Sprint 8, Sprint 11).
+>
+> Plan: `Documents/US-Implementation-Plans/US-023-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-023-Testing-Guide.md`.
 **As a** buyer  
 **I want to** track my order status  
 **So that** I know when to expect delivery
@@ -1432,8 +1440,8 @@
 > - **Lost item.** When the courier or support reports the item lost, both parties are told "Item cannot be located. Dispute process initiated".
 > - **Contact support** says "Coming soon" until the support module (Sprint 11).
 > - **Not built here:**
->   - the delivery-attempt notification and reschedule (US-032);
->   - the refund after a loss (needs escrow, US-091);
+>   - the delivery-attempt notification and reschedule (US-032; **built 2026-12-01**);
+>   - the refund after a loss (needs escrow, US-091; **built by US-032, 2026-12-01**);
 >   - the tracking card on the order details page (US-023). Until then the buyer opens tracking from the notifications.
 **As a** buyer  
 **I want to** track my shipment in real-time  
@@ -1486,7 +1494,7 @@
 >
 >   Each photo shows the time it was added and is kept for disputes. The screen also shows the seller's packing photos for comparison and the confirm-by date. Track order shows a Confirm Delivery button to the buyer.
 > - **Limits.** Photos must be at least 480 px on the shorter side. Admin sets the number of photos per kind (1 and 2).
-> - **Not yet:** confirming ("Confirm & Release Payment", US-031) and "Report a problem" (disputes in Sprint 8, support in Sprint 11) say "coming soon".
+> - **Not yet:** "Report a problem" (disputes in Sprint 8, support in Sprint 11) says "coming soon". Confirming was built by US-031.
 
 **As a** buyer  
 **I want to** upload proof images after receiving item  
@@ -1526,6 +1534,19 @@
 
 ### US-031: Delivery Confirmation via In-App Button
 > **Update (2026-10-25, Shiprocket):** The in-app confirmation stays; Shiprocket delivery status is an input, not a replacement (US-122, open item 7).
+
+> **Built (2026-11-30, Sprint 6 LLD Part J, J.7):**
+> - **Confirming.** On Confirm Delivery the buyer taps **Confirm & Release Payment** (Pay at Pickup: **Confirm Item Received**). The dialog asks "Confirm item received in good condition?", then warns "Once confirmed, you cannot dispute quality". The order becomes Completed, the buyer's photos are frozen, and the screen says "Thanks! The seller will be paid" with a **Rate the seller** card.
+> - **One time only.** A repeat of the same request gets the same answer; anything else says "Item already confirmed". A payment on admin hold says "Cannot release payment during active dispute".
+> - **Self-pickup.** A buyer can confirm before the seller marks the item handed over.
+> - **Auto-confirmation.** When the 7-day window ends with no action, the order completes on its own and both parties get "Payment auto-released due to no response". The buyer is reminded once, 48 hours before.
+> - **Messages.** The seller gets "{buyer} confirmed receipt of {order}". Photos of both parties are kept for 2 years after completion.
+> - **Not yet:**
+>   - the payment release itself (US-024; until then the funds stay held, although the texts say released);
+>   - ratings (Sprint 8, "coming soon");
+>   - the seller seeing the buyer's photos (US-023).
+>
+> Plan: `Documents/US-Implementation-Plans/US-031-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-031-Testing-Guide.md`.
 **As a** buyer  
 **I want to** confirm delivery via in-app button  
 **So that** seller gets paid and transaction completes
@@ -1560,6 +1581,13 @@
 
 ### US-032: Failed Delivery and Rescheduling
 > **Update (2026-10-25, Shiprocket):** Failed delivery (NDR) and return-to-origin (RTO) handling follow Shiprocket's model (US-122, open item 7).
+
+> **Built (2026-12-01, Sprint 6 LLD Part H, H.9):** backend and mobile (the owner added the mobile screen, LLD G18). Plan: `Documents/US-Implementation-Plans/US-032-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-032-Testing-Guide.md`.
+> - **A failed attempt** ("Undelivered" from the courier) records the courier's reason (buyer unavailable, address issue, refused, other) and gives the buyer `NDR_RESPONSE_HOURS` (24) to reschedule. The buyer gets "Delivery attempt failed. Reschedule by {time}", with "This is your last delivery attempt" before the last one, and the message opens the Reschedule Delivery screen.
+> - **Reschedule Delivery** shows "Attempt n of 3" as a progress bar, the 7 days from tomorrow and three preferred time slots. The buyer may correct address line 2, the landmark and the phone; city, state and pincode cannot change (support handles a new pincode). The courier is asked first: a refusal answers `ERROR_INVALID_RESCHEDULE_TIME`, and an unreachable courier answers the new `ERROR_LOGISTICS_UNAVAILABLE`. On success the screen shows the new expected date. Tracking also offers "Reschedule delivery" while the window is open.
+> - **No answer in 24 hours:** the courier tries again the next working day (owner decision).
+> - **After the third failure** the item goes back to the seller and the courier is asked for the return (asked again by a job if it cannot be reached). Buyer and seller are told, and the buyer is refunded through escrow. A lost item is also refunded in full now. Refund amounts (owner decision): everything, except the shipping when an attempt failed through the buyer (unavailable or refused); the kept shipping is booked in escrow as a fee. The seller is told when the returned item is back.
+> - **Not built:** a delivery to another pincode (support), relisting after a return (US-125 / Sprint 7), and checking the Shiprocket NDR call against the live API (LLD G19).
 **As a** buyer  
 **I want to** reschedule delivery if I'm unavailable  
 **So that** I don't miss my delivery
@@ -3043,6 +3071,13 @@
 ---
 
 ### US-070: View Order History
+> **Built (2026-12-01, Sprint 5 LLD Part I, I.3):** backend and mobile.
+> - **My Orders** (Profile → My Orders) now has the status chips All, Active, Completed, Cancelled and Returned, 20 orders a page, the last 2 years, newest first; a chip that has no orders says so. An admin-deleted order is hidden and never removed; a suspended or renamed seller still shows with the name stored on the order.
+> - **Sold Orders** (Profile → Selling, after Incoming Orders) is the seller's order history: the orders on the seller's items with the same chips, showing "Bought by {name}". A tap opens the order details. This is where completed, cancelled and returned orders go after they leave Incoming Orders (US-112).
+> - **Error:** `ERROR_LOADING_ORDERS` ("Unable to load orders. Refresh").
+> - **Not yet:** return and dispute actions (Sprints 7 and 8); Order Details keeps "Report an issue" and "Get help" as coming soon. Hindi texts need native review.
+> - Plan: `Documents/US-Implementation-Plans/US-070-Implementation-Plan.md`. Testing guide: `Documents/Manual Testing Guides/US-070-Testing-Guide.md`.
+
 **As a** user  
 **I want to** view all my past and active orders  
 **So that** I can track purchases and reference previous transactions

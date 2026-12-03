@@ -28,8 +28,9 @@ Manual checks of what the buyer sees and can do once the item arrives:
 >
 > **Migration:** `V53__buyer_receipt.sql`.
 >
-> **Coming soon until later stories:** "Confirm & Release Payment" (US-031) and "Report a problem" (support, Sprint
-> 11, or disputes, Sprint 8). See **Not Testable Yet** before filing anything as a bug.
+> **Coming soon until later stories:** "Report a problem" (support, Sprint 11, or disputes, Sprint 8). See **Not
+> Testable Yet** before filing anything as a bug. "Confirm & Release Payment" works since US-031 (see the
+> US-031 guide).
 >
 > Design: `Documents/LLD/Sprint-6-Shipping-Delivery-LLD.md` Part I (I.7 for what was built) and
 > `US-Implementation-Plans/US-030-Implementation-Plan.md`.
@@ -56,7 +57,7 @@ Manual checks of what the buyer sees and can do once the item arrives:
 | TC-006 | Photo too small or unusable | Refused before upload in the app; `WARNING_IMAGE_QUALITY_LOW` from the API |
 | TC-007 | Upload fails on a poor network | "Failed to upload images. You can still confirm"; tap to retry |
 | TC-008 | Remove a photo | Gone from the screen and storage; order stays waiting for confirmation |
-| TC-009 | Confirm without photos | Button enabled at 0/3 (photos optional); says coming soon until US-031 |
+| TC-009 | Confirm without photos | Button enabled at 0/3 (photos optional); opens the confirmation dialog (US-031) |
 | TC-010 | Damaged package or item doesn't match | Warning card with "Report a problem" and the mismatch text; coming soon |
 | TC-011 | Seller's packing photos | Collapsed row opens the seller's submitted photos |
 | TC-012 | Pay at Pickup order | No escrow line; button "Confirm Item Received" |
@@ -215,8 +216,8 @@ stays enabled throughout.
 
 1. On a new delivered order, with no photos, tap **Confirm & Release Payment**.
 
-**Expect:** the button is enabled at 0/3 (photos are optional). It shows the "coming soon" message until US-031.
-The order does not change.
+**Expect:** the button is enabled at 0/3 (photos are optional). Since US-031 it opens the confirmation dialog; the
+confirmation itself is tested in the US-031 guide (TC-001, TC-002).
 
 ## TC-010 — Damaged Package or Item Doesn't Match
 
@@ -252,13 +253,12 @@ already added stay as evidence. The 7-day clock keeps running.
 
 ## TC-014 — After Confirmation
 
-Until US-031 exists, complete the order in the database:
-`UPDATE orders SET status = 'COMPLETED' WHERE id = '<order>'`.
+Confirm the order as the buyer (US-031 guide, TC-001).
 
 **Expect:**
 - The screen shows "Delivery confirmed" and the photos, with no × and no button or amber card. Empty slots do not
-  open the picker.
-- `GET` answers with `actions: []`.
+  open the picker. Since US-031 a **Rate the seller** card (coming soon) is shown below.
+- `GET` answers with `actions: ["RATE_SELLER"]` (US-031; it was `[]` before).
 - `POST` and `DELETE` on photos answer 409.
 - Track order no longer shows Confirm Delivery.
 - If the screen was open while the order completed, adding a photo shows "This order is already confirmed" and the
@@ -313,9 +313,7 @@ Run the two commands in the Settings table. **Expect:** all pass.
 
 | What | Why | When |
 |---|---|---|
-| Confirm & Release Payment, photos frozen on confirmation, payment release | Confirmation and release are later stories; the button says coming soon | US-031, US-024 |
-| Automatic confirmation after 7 days, the 48-hour reminder | `OrderAutoConfirmJob` (LLD J.3) | US-031 |
+| Payment release after confirmation | Confirmation, frozen photos, auto-confirmation, the 48-hour reminder and the retention date are built and tested in the US-031 guide; the release itself is not | US-024 |
 | Report a problem, raising a dispute | Disputes are Sprint 8, support Sprint 11; the link says coming soon | Sprint 8 / 11 |
-| Seller seeing the buyer's photos after confirmation | Needs confirmation | US-031 |
-| Opening Confirm Delivery from order details or the order list (Make "My Orders") | US-023 and US-070 are not built | US-023, US-070 |
-| Photo retention date (completion + 2 years) | Set on completion | US-031 / US-024 |
+| ~~Seller seeing the buyer's photos after confirmation~~ | **Built by US-023** (Order Details for the seller) | Done |
+| ~~Opening Confirm Delivery from order details or the order list (Make "My Orders")~~ | **Built by US-023** | Done |
