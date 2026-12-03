@@ -254,30 +254,31 @@ Scale version may use:
 
 ## 5.2 Visual Search Flow
 
+> **Updated 2026-12-03 (US-039):** MVP photo search is Vision AI plus OpenSearch. There are no embeddings or pgvector, and the buyer's photo is never stored. Sections 5.3 and 5.4 (stage 1) describe the deferred vector phase. Detail: [Sprint 13 LLD](../LLD/Sprint-13-AI-Photo-Search-LLD.md), A.7.
+
 ```mermaid
 sequenceDiagram
     participant Buyer
     participant Mobile
     participant Backend
-    participant Plan as Entitlement Module
-    participant Media as Media API / R2 Search Input
-    participant AI as Python Visual AI
-    participant Vector as pgvector
+    participant Plan as Entitlement port
+    participant DB as PostgreSQL
+    participant AI as valuex-ai
     participant Search as OpenSearch
 
-    Buyer->>Mobile: Tap Photo Search
-    Mobile->>Backend: POST /api/v1/search/photo
-    Backend->>Plan: Check account state, entitlement, quota, rate limit
-    Plan-->>Backend: Entitled
-    Backend->>Media: Store temporary private query image in R2
-    Backend->>AI: Generate query embedding using mediaId
-    AI->>Vector: Find top-K nearest listing image embeddings
-    Vector-->>AI: Candidate media/listing IDs + raw scores
-    AI-->>Backend: Aggregated candidates + calibrated scores
-    Backend->>Backend: Validate authoritative listing eligibility
-    Backend->>Search: Apply filters/facets and marketplace metadata
-    Search-->>Backend: Filtered results
-    Backend-->>Mobile: Ranked photo search results
+    Buyer->>Mobile: Tap Photo Search, take or pick a photo
+    Mobile->>Backend: POST /api/v1/search/photo (multipart)
+    Backend->>Plan: Check entitlement
+    Backend->>DB: Account state, reserve one search
+    Backend->>AI: Analyse the photo (held in memory)
+    AI-->>Backend: Category candidates, attributes, flags
+    loop Strict to loose until enough live results
+        Backend->>Search: Category and attribute query
+        Backend->>DB: Eligibility recheck
+    end
+    Backend->>DB: Store the interpretation and chips (no image)
+    Backend-->>Mobile: searchId, chips, results, quota
+    Mobile->>Backend: Edit chips or next page (no Vision call, no quota)
 ```
 
 ---
