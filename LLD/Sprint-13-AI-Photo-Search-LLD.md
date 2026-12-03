@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 13: AI Photo Search (Premium Feature)
 
-**Document Version:** 0.4 (all proposed decisions and open items agreed by the product owner 2026-12-03; US-039 backend and AI built, see A.12)
+**Document Version:** 0.5 (all proposed decisions and open items agreed by the product owner 2026-12-03; US-039 and US-040 backend built, see A.12 and B.11)
 **Product:** ValueX (user-facing name JustQlic)
 **Sprint:** Sprint 13 - AI Photo Search (Premium Feature)
 **Stories Covered:** US-039 (Photo-Based Search), US-040 (Visual Search Results Ranking), US-041 (Search Refinement with Filters)
@@ -11,6 +11,7 @@
 
 | Version | Date | Change |
 |---|---|---|
+| 0.5 | Dec 2026 | US-040 built in valuex-backend; B.4 to B.6 clarified as agreed in the plan (G1 to G4, G6); as built in B.11. |
 | 0.4 | Dec 2026 | US-039 built in valuex-backend and valuex-ai; deviations in A.12. |
 | 0.3 | Dec 2026 | Product owner agreed to all proposals (2026-12-03): decisions D1 to D15; build against a development stub for the Sprint 12 entitlement (D13); mobile in scope for US-039 and US-040 (D12); mobile work on the new Figma frames waits for Design review, while backend and valuex-ai proceed (O8). |
 | 0.2 | Dec 2026 | Missing frames built in Figma (O8). Product owner answers: latency targets accepted (D10, O1), evaluation set agreed (O2), cost control left to the Admin UI (new settings `PHOTO_UNLIMITED_DAILY_CAP`, D15). Figma Make designs reviewed (O3): the entry is a full landing screen, not a sheet (A.8); the results screen has four sort chips, so photo results get a `sort` parameter (D9 changed, C.4, B.5); design gaps listed in 9.2 (O8). |
@@ -542,7 +543,7 @@ Mobile (A.8) is **not built**: it waits for the Design review of the new frames 
 
 Text corrections: the entitlement port is described in A.5.2 (there is no section 4.1); "level 5" in A.4.3 means level 4 of A.5.4; the Figma frames of A.8 exist (O8).
 
-Open after this build: mobile (A.8); `match`, labels, the 60% line and the result cache (US-040); filters, sort and facets (US-041); the latency targets of A.10 are not yet measured; O4 (provider data terms and privacy text).
+Open after this build: mobile (A.8); `match`, labels, the 60% line and the result cache (since built, B.11); filters, sort and facets (US-041); the latency targets of A.10 are not yet measured; O4 (provider data terms and privacy text).
 
 ---
 
@@ -592,24 +593,28 @@ confidence    = 0.5 + 0.5 x topCategoryConfidence                         (a USE
 percent       = round(100 x base x confidence)                            integer 0 to 100
 ```
 
+**The reference for the category (agreed, US-040 plan G1).** The category chip leads. A category the buyer chose (L1, L2 or L3) counts with confidence 1.0, any listing inside it has `categoryMatch` 1.00, and the model's candidates are ignored; outside a chosen L3 the same L2 gives 0.60 and the same L1 0.30, and outside a chosen L2 the same L1 gives 0.30. If the buyer removed the category, `base = attributeMatch` and the confidence factor is 1.0. If the model's category was too weak to become a chip, listings are scored against its top candidate, so the doubt shows as a low percentage. With neither a category to compare nor attributes, `base` is 0.
+
+**Matching a value (G4).** `m = 1` when any listing value for the key equals the chip's option code, or equals its text ignoring case and extra spaces. A model is not matched in part ("iPhone 14" and "iPhone 14 Pro" differ).
+
 Labels: `BEST_MATCH` at or above `PHOTO_BEST_MATCH_PERCENT` (85), `GOOD_MATCH` at or above `PHOTO_MIN_MATCH_PERCENT` (60), `PARTIAL_MATCH` below it. Examples: an Apple iPhone 14 (blue) listing for a photo read as Smartphones 0.93, brand Apple 0.96, model iPhone 14 0.78, colour Blue 0.91 scores `0.7 x 1 + 0.3 x 1 = 1.0`, confidence `0.965`, **97%**; a Samsung phone in the same category scores category 1.0, attributes `(0.96x0 + 0.78x0.4 + 0.91x0)/2.65 = 0.12`, base `0.74`, **71%**; a feature phone (sibling L3 under the same L2, other brand) scores category 0.6, attributes 0.12, base `0.7 x 0.6 + 0.3 x 0.12 = 0.46`, **44%**, below the 60% line. The score says how well the listing fits what the photo showed; it is not a probability and the app never says "similarity" (D2). Weights and thresholds are tuned with the labelled evaluation set when it exists (O2); golden-order tests lock the behaviour, not the numbers.
 
 **Relaxation cap.** A hit found at relaxation level 2 or more keeps its percent but can never be labelled `BEST_MATCH`; the label is capped at `GOOD_MATCH`. This stops a broad category fallback from looking like an exact find.
 
 ## B.5 Ordering, Threshold, Cap and Cache
 
-1. The planner (A.5.4) returns up to `PHOTO_CANDIDATE_POOL` hits with their OpenSearch scores (the Sprint 3 B.5 marketplace ranking, so plan tier, place, rating and recency are already in it).
+1. The planner (A.5.4) returns the live hits of every level it ran, each listing once with the first level that found it (agreed, G2), up to `PHOTO_CANDIDATE_POOL` per level, with their OpenSearch scores (the Sprint 3 B.5 marketplace ranking, so plan tier, place, rating and recency are already in it).
 2. Score every hit (B.4). Keep hits with `percent >= PHOTO_MIN_MATCH_PERCENT`. If none are left, keep the best ones found (up to `PHOTO_MAX_RESULTS`), label them `PARTIAL_MATCH`, and set `advisory NO_HIGH_MATCHES` ("No close matches found. Showing similar categories").
-3. Sort. The default `MATCH` order is `percent` descending, then by the OpenSearch score descending (the paid or local boost can only reorder equals), then `publishedAt` descending, then `listingId`. Another `sort` (C.4) only reorders this same list, after the threshold, partial and cap rules above, so it never reveals results below the line; the tie-break for every sort is the `MATCH` order.
+3. Sort. The default `MATCH` order is `percent` descending, then the stricter level first (scores of different queries cannot be compared), then by the OpenSearch score descending (the paid or local boost can only reorder equals), then `publishedAt` descending, then `listingId`. Another `sort` (C.4) only reorders this same list, after the threshold, partial and cap rules above, so it never reveals results below the line; the tie-break for every sort is the `MATCH` order.
 4. Trim to `PHOTO_MAX_RESULTS` (50).
-5. Cache the ordered `(listingId, percent, label)` list in Redis under `photosearch:result:{sessionId}:{chipsVersion}:{filterHash}` for `PHOTO_RESULT_CACHE_MINUTES`. Paging slices this list; each page goes through the eligibility recheck, the card assembly and the saved flags. A cache miss, or Redis being down, only recomputes the query. A chip edit changes `chipsVersion` and a filter change changes `filterHash`, so a stale list is never served for different inputs.
+5. Cache the ordered `(listingId, percent, label)` list, with the relaxation level, the advisory code and the ranking warnings, in Redis under `photosearch:result:{sessionId}:{chipsVersion}:{requestHash}` for `PHOTO_RESULT_CACHE_MINUTES`. `requestHash` covers the near-place hint (never stored in clear) and later the filters and sort (G3). Paging slices this list and reads the documents of the page by id under the conditions of the search; each page goes through the eligibility recheck, the card assembly and the saved flags. A cache miss, or Redis being down, only recomputes the query. A chip edit changes `chipsVersion` and a filter change changes `filterHash`, so a stale list is never served for different inputs.
 6. `totalItems` is the length of the list; `hasNext` follows from it. There is no deep paging, so the Sprint 3 window rules do not apply.
 
 An item whose percent is below the threshold never appears next to items above it: either all shown results are at or above the threshold, or all are labelled partial (D3).
 
 ## B.6 API Contract
 
-No new endpoint. `items[].match` is `{ "percent": 91, "label": "BEST_MATCH" }`; `advisory` is `{ "code": "NO_HIGH_MATCHES", "message": "..." }` or the NO_RESULTS codes; `warnings` may hold `WARNING_LOW_CONFIDENCE`. The Part A responses are otherwise unchanged. Scores are returned as whole numbers; no raw OpenSearch score is exposed.
+No new endpoint. `items[].match` is `{ "percent": 91, "label": "BEST_MATCH" }`, a field of the shared listing card that is left out of keyword search (G6); `advisory` is `{ "code": "NO_HIGH_MATCHES", "message": "..." }` or the NO_RESULTS codes; `warnings` may hold `WARNING_LOW_CONFIDENCE`. The Part A responses are otherwise unchanged. Scores are returned as whole numbers; no raw OpenSearch score is exposed.
 
 ## B.7 Mobile Design
 
@@ -633,6 +638,21 @@ The score runs in memory over at most 200 documents (well under a millisecond ea
 **Integration:** golden-order test on a fixed corpus (exact brand and colour first, same category and other brand next, sibling L3 below, all in the right band); 50 cap; paging stability while a listing is sold; Redis down still answers.
 **Relevance (offline, O2):** the labelled evaluation set measures Precision@5 and NDCG@10 and is the gate for tuning the weights and the 60% line.
 **Mobile:** badge text and semantics, partial label, advisory banners, list order kept, Hindi at 200% text.
+
+## B.11 As built (valuex-backend, 2026-12-03)
+
+Migration `V59__photo_match_settings.sql` seeds the five settings. valuex-ai is unchanged. The mobile badge, partial label, banners and tap-to-details are **not built**: they wait with the A.8 screens.
+
+| # | Design said | Built | Why |
+|---|---|---|---|
+| 1 | `PhotoMatchScorer` is a function of document, chips and level | `PhotoMatchTargets` first decides what to score against; `PhotoMatchScorer` is the pure function; `PhotoResultRanker` applies B.5 | The buyer's L1 or L2 choice needs the taxonomy |
+| 2 | Planner returns one level's hits | `PhotoQueryPlanner.Plan` holds `Found(hit, level)` of all levels; `relaxation.level` is the loosest level that added listings, 0 when nothing was found | G2 |
+| 3 | Cache in the service | Port `PhotoResultCache` with `RedisPhotoResultCache` (JSON text; any failure is a miss) | |
+| 4 | No port change | `ListingSearchPort.findByPhotoIds` | Pages of a cached ranking need their documents (G3) |
+| 5 | Metrics of B.9 | Also `photo.search.result.cache{result=hit,miss}` | |
+| 6 | Percentages rounded | Half up after fixing to 6 decimals, so that 96.4999999999 is 96.5 and shows 97 | |
+
+Observation for tuning (O2): B.4 takes the cases of `categoryMatch` in order, so a listing in a second candidate whose confidence is under three quarters of the top one scores less (`0.8 x altConf / topConf`) than a listing in an unnamed sibling under the same L2 (0.60). Built as written.
 
 ---
 
