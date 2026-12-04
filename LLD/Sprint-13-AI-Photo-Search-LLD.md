@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 13: AI Photo Search (Premium Feature)
 
-**Document Version:** 0.5 (all proposed decisions and open items agreed by the product owner 2026-12-03; US-039 and US-040 backend built, see A.12 and B.11)
+**Document Version:** 0.6 (all proposed decisions and open items agreed by the product owner 2026-12-03; backend of US-039, US-040 and US-041 built, see A.12, B.11 and C.11)
 **Product:** ValueX (user-facing name JustQlic)
 **Sprint:** Sprint 13 - AI Photo Search (Premium Feature)
 **Stories Covered:** US-039 (Photo-Based Search), US-040 (Visual Search Results Ranking), US-041 (Search Refinement with Filters)
@@ -11,6 +11,7 @@
 
 | Version | Date | Change |
 |---|---|---|
+| 0.6 | Dec 2026 | US-041 built in valuex-backend, with the new quota endpoint; as built and the 2026-12-04 decisions in C.11. |
 | 0.5 | Dec 2026 | US-040 built in valuex-backend; B.4 to B.6 clarified as agreed in the plan (G1 to G4, G6); as built in B.11. |
 | 0.4 | Dec 2026 | US-039 built in valuex-backend and valuex-ai; deviations in A.12. |
 | 0.3 | Dec 2026 | Product owner agreed to all proposals (2026-12-03): decisions D1 to D15; build against a development stub for the Sprint 12 entitlement (D13); mobile in scope for US-039 and US-040 (D12); mobile work on the new Figma frames waits for Design review, while backend and valuex-ai proceed (O8). |
@@ -752,6 +753,26 @@ Filter keys come from allow-lists and the category profile, as in Sprint 3 B.10;
 **Unit:** validator tests for `sellerRatingMin` (each allowed value, 0.9, 5.5, text, unrated seller excluded); planner tests that every level carries the filters; filter hash stability (order of repeated parameters does not matter); facet-without-category refusal.
 **Integration:** price, condition, place, rating and facet filters each narrow the results and keep the percent order; filters that empty the result give `NO_RESULTS_WITH_FILTERS` while the same search without them has results; a search that is empty with or without filters gives `NO_RESULTS_FOUND`; the normal search with `sellerRatingMin`; cache hit and miss; an expired or foreign session is refused.
 **Mobile:** filter sheet validation, apply and clear, active chips, empty-state actions, stale response ignored, Hindi at 200% text, accessibility guidelines.
+
+## C.11 As built (valuex-backend, 2026-12-04)
+
+No migration. valuex-ai is unchanged.
+
+Product owner decisions of 2026-12-04: all photo search mobile work (A.8, B.7, C.7) is built now from the Figma frames, which replaces the O8 hold for Design review; the seller rating API is built as designed although no seller has a rating yet, and the app shows the rating controls only when a returned listing has a rating.
+
+| # | Design said | Built | Why |
+|---|---|---|---|
+| 1 | Filters validated by `SearchRequestValidator` | The shared checks moved to `SearchFilterRules`, used by `SearchRequestValidator` and `PhotoRefinementValidator` | One implementation, smaller classes |
+| 2 | Count query without filters (A.5.4) | `PhotoQueryPlanner.findsWithoutFilters` runs the unfiltered levels from loosest to strictest and stops at the first live listing, within the planner budget | One query cannot cover both the category levels and the text level |
+| 3 | Facets over the current filtered pool | The Sprint 3 aggregation over the resolved L3 under the buyer's filters (`PhotoFacetService`) | Counts describe the category and can exceed the number of results |
+| 4 | A facet wins over a chip | The overridden chip is neither searched nor scored for that request | Scoring against the old value would make every result partial |
+| 5 | `facet` on `POST` | Refused with `ERROR_INVALID_FILTERS` before quota is reserved | The category is unknown until Vision has run |
+| 6 | Filter parameters on `GET` and `POST` | Also on `PUT .../chips` | A chip edit would otherwise drop the active filters |
+| 7 | 60% still enforced | If only weaker listings survive the filters, they come as partial matches with `NO_HIGH_MATCHES` (D3) | Part B applies unchanged |
+| 8 | No quota read | New `GET /api/v1/search/photo/quota`: `{limit, remainingToday, status}`; `limit` and `remainingToday` are null for an unlimited plan; nothing is counted; `ACCOUNT_NOT_ACTIVE` for an inactive account | The landing and preview screens show what is left before a search |
+| 9 | `filterHash` of filters, sort and `chipsVersion` | The cache key's `requestHash` covers near-place, filters and sort; `chipsVersion` is a separate part of the key; facets are cached with the ranking | |
+
+A shared example of a filtered response is `src/test/resources/fixtures/photo_search_filtered_response.json`. Saved searches do not carry `sellerRatingMin`.
 
 ---
 
