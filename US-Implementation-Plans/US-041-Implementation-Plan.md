@@ -109,32 +109,35 @@ Before coding: rebase each branch on `origin/main`. Build order: backend, then m
 
 ### 3.5 valuex-mobile: data and state (`lib/features/photo_search/{data,domain,presentation}`)
 
-- [ ] `PhotoSearchRepository` (Dio): multipart upload with `onSendProgress` and `CancelToken`, receive timeout above the backend's 10 s, page, edit chips, quota; typed models only. Paths in `ApiConstants`.
-- [ ] Domain: session, chip, interpretation, match, advisory, warnings, quota, `PhotoRefinement` (filters and sort); reuse `SearchListing` (add an optional `match`) and `SearchFacet`.
-- [ ] Riverpod `PhotoSearchController`: `idle`, `uploading(progress)`, `analysing`, `results`, `error(code)`; infinite scroll; a newer request makes an older answer ignored; the picked temp file is deleted in `finally`; the search id stays in memory only.
-- [ ] Photo input: reuse `DevicePhotoSource` (longest side 1280, quality 80) and `PhotoAccessDeniedException`; local checks (10 MB, shorter side 480) with the server's texts; "Open settings" through `permission_handler`.
-- [ ] Confirm that `ApiLogInterceptor` stays free of bodies (it logs method, path and status today).
+- [x] `PhotoSearchRepository` (Dio): multipart upload with `onSendProgress` and `CancelToken`, receive timeout above the backend's 10 s, page, edit chips, quota; typed models only. Paths in `ApiConstants`.
+- [x] Domain: session, chip, interpretation, match, advisory, warnings, quota; reuse `SearchListing` (add an optional `match`).
+- [x] Riverpod `PhotoSearchController`: `idle`, `uploading(progress)`, `analysing`, `results`, `error(code)`; infinite scroll; a newer request makes an older answer ignored; the picked temp file is deleted in `finally`; the search id stays in memory only.
+- [x] Photo input: reuse `DevicePhotoSource` (longest side 1280, quality 80) and `PhotoAccessDeniedException`; local checks (10 MB, shorter side 480) with the server's texts; "Open settings" through `permission_handler`.
+- [x] Confirm that `ApiLogInterceptor` stays free of bodies (it logs method, path and status today).
 
 ### 3.6 valuex-mobile: screens
 
-- [ ] `PhotoSearchLandingScreen`: title, Premium badge (hidden for unlimited), Use Camera, Choose from Gallery, benefit lines ("Ranked by match score"), remaining count from the quota call.
-- [ ] `PhotoPreviewScreen` (frame 03): Retake, Use photo, remaining count.
-- [ ] Upload and analysing states (frames 04, 05) with progress and Cancel.
-- [ ] `PhotoSearchResultsScreen` (frame 06): summary count, "What we saw" chips with the weak "?", warning and advisory banners, Refine Results sort chips, shared `ListingCard`, infinite scroll, floating camera button, image placeholder, tap opens `RouteNames.listingView`, save heart.
-- [ ] `MatchBadge` on the shared card: "91% match", tick and text for Best Match, "Partial match" chip; semantics "91 percent match, best match". Not shown in normal search.
-- [ ] Chip editing (frames 07, 08): category sheet with alternatives, "Choose another category" (existing category browser, goods only) and Remove; attribute sheet with the options from `GET /categories/{code}/listing-schema`; `CHIPS_DROPPED` message; active facet filters are cleared when the category changes.
-- [ ] Banners: multiple items, screenshot, relaxation "Showing similar items", `WARNING_LOW_CONFIDENCE` ("Results have a low match. Refine your search"), `NO_HIGH_MATCHES` (frame 12).
-- [ ] Empty and error screens, each with its actions: no results (11: Take another photo, Browse categories, Search with words; property hint), image unclear (15), unavailable and index unavailable (16), too large (17), invalid file (same layout as 17), permission denied (18), inappropriate (19), search expired (take the photo again), rate limit, account not active, offline.
+- [x] `PhotoSearchLandingScreen`: title, Premium badge (hidden for unlimited), Use Camera, Choose from Gallery, benefit lines ("Ranked by match score"), remaining count from the quota call.
+- [x] `PhotoPreviewScreen` (frame 03): Retake, Use photo, remaining count.
+- [x] Upload and analysing states (frames 04, 05) with progress and Cancel.
+- [x] `PhotoSearchResultsScreen` (frame 06): summary count, "What we saw" chips with the weak "?", warning and advisory banners, shared `ListingCard`, infinite scroll, floating camera button, image placeholder, tap opens `RouteNames.listingView`, save heart.
+- [x] `MatchBadge` on the shared card: "91% match", tick and text for Best Match, "Partial match" chip; semantics "91 percent match, best match". Not shown in normal search.
+- [x] Chip editing (frames 07, 08): category sheet with alternatives, "Choose another category" (existing category browser, goods only) and Remove; attribute sheet with the options from `GET /categories/{code}/listing-schema`; `CHIPS_DROPPED` message.
+- [x] Banners: multiple items, screenshot, relaxation "Showing similar items", `WARNING_LOW_CONFIDENCE` ("Results have a low match. Refine your search"), `NO_HIGH_MATCHES` (frame 12).
+- [x] Empty and error screens, each with its actions: no results (11: Take another photo, Browse categories, Search with words; property hint), image unclear (15), unavailable and index unavailable (16), too large (17), invalid file (same layout as 17), permission denied (18), inappropriate (19), search expired (take the photo again), rate limit, account not active, offline.
 
 ### 3.7 valuex-mobile: entry points, paywall, platform
 
-- [ ] Replace `showComingSoon` for `onPhotoSearch` in `home_screen.dart`; add a camera button beside `VoiceSearchButton` in `search_screen.dart`.
-- [ ] Routes in `route_names.dart`, `app_router.dart` and `route_guard.dart` (signed-in, `home` step only).
-- [ ] Paywall screens (frames 13, 14) for `ERROR_PREMIUM_REQUIRED`, `ERROR_DAILY_LIMIT_REACHED`, `ERROR_SUBSCRIPTION_EXPIRED`; the Upgrade or Renew button opens a "Premium plans" placeholder until US-038. No plan prices hard-coded (G9).
-- [ ] `Info.plist`: camera and photo library texts mention photo search.
+- [x] Replace `showComingSoon` for `onPhotoSearch` in `home_screen.dart`; add a camera button beside `VoiceSearchButton` in `search_screen.dart`.
+- [x] Routes in `route_names.dart`, `app_router.dart` and `route_guard.dart` (signed-in, `home` step only).
+- [x] Paywall screens (frames 13, 14) for `ERROR_PREMIUM_REQUIRED`, `ERROR_DAILY_LIMIT_REACHED`, `ERROR_SUBSCRIPTION_EXPIRED`; the Upgrade or Renew button opens a "Premium plans" placeholder until US-038. No plan prices hard-coded (G9).
+- [x] `Info.plist`: camera and photo library texts mention photo search.
+
+**Photo search flow as built (2026-12-04):** 3.5 to 3.7 are done, except the parts that belong with filters and sort and move to the second mobile pull request: `PhotoRefinement`, reuse of `SearchFacet`, and the "Refine Results" sort chips. Other deviations are in LLD C.12.
 
 ### 3.8 valuex-mobile: filters and sort (US-041)
 
+- [ ] `PhotoRefinement` (filters and sort) in the domain and repository; reuse `SearchFacet`; active facet filters are cleared when the category changes.
 - [ ] `PhotoFilterSheet` (frame 09): price range with inline min-above-max error and disabled Apply, condition chips, state and city, seller rating chips (Any, 3+, 4+, 4.5+), category facets (empty facet hidden), Clear all. Extract the shared sections of `filter_sheet.dart` (`_Section`, `_RangeFields`, facet section) into widgets used by both sheets.
 - [ ] Filters button with a count badge; removable active-filter chips with "Clear all"; loading overlay on the list while the chips stay in place; a new filter set restarts at page 0.
 - [ ] Sort chips: Best Match, Price: Low to High, Nearest First (disabled without a known place), Top Rated.

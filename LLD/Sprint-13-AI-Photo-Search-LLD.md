@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 13: AI Photo Search (Premium Feature)
 
-**Document Version:** 0.6 (all proposed decisions and open items agreed by the product owner 2026-12-03; backend of US-039, US-040 and US-041 built, see A.12, B.11 and C.11)
+**Document Version:** 0.7 (all proposed decisions and open items agreed by the product owner 2026-12-03; backend of US-039, US-040 and US-041 built, see A.12, B.11 and C.11; mobile photo search flow built, see C.12)
 **Product:** ValueX (user-facing name JustQlic)
 **Sprint:** Sprint 13 - AI Photo Search (Premium Feature)
 **Stories Covered:** US-039 (Photo-Based Search), US-040 (Visual Search Results Ranking), US-041 (Search Refinement with Filters)
@@ -11,6 +11,7 @@
 
 | Version | Date | Change |
 |---|---|---|
+| 0.7 | Dec 2026 | Mobile photo search flow (A.8, B.7) built in valuex-mobile; as built in C.12. |
 | 0.6 | Dec 2026 | US-041 built in valuex-backend, with the new quota endpoint; as built and the 2026-12-04 decisions in C.11. |
 | 0.5 | Dec 2026 | US-040 built in valuex-backend; B.4 to B.6 clarified as agreed in the plan (G1 to G4, G6); as built in B.11. |
 | 0.4 | Dec 2026 | US-039 built in valuex-backend and valuex-ai; deviations in A.12. |
@@ -477,7 +478,7 @@ sequenceDiagram
 | State | Riverpod `PhotoSearchController` (`AsyncNotifier`): `idle`, `uploading(progress)`, `analysing`, `results(session, page, filters)`, `error(code)`. A newer request invalidates an older one's answer, as in Sprint 3 B.8. `PhotoSearchRepository` (Dio, multipart) returns typed models; no raw maps leave the data layer. |
 | Local storage | Nothing about the photo is saved. The picked temp file is deleted after the upload completes or is cancelled (`finally`). The last search id is kept in memory only. |
 | Accessibility and i18n | English and Hindi ARB entries for every string; match percent is read as "91 percent match"; chips are buttons with a remove action named "Remove Brand Apple"; 48 dp targets; tested at 200% text; the new screens join `all_screens_accessibility_test.dart` and `screen_headings_test.dart`. |
-| Design | Figma frames for the photo flow are not provided (section 9, O3). Until they are, the layout follows the Home card and the design system. |
+| Design | The landing and results screens follow the Figma Make design; frames 03 to 19 are in the Figma file named in section 9.2 (O8). |
 
 ## A.9 Validation Rules & Error Codes
 
@@ -524,7 +525,7 @@ sequenceDiagram
 
 ## A.12 As built (valuex-backend and valuex-ai, 2026-12-03)
 
-Mobile (A.8) is **not built**: it waits for the Design review of the new frames (O8). The Home camera icon still shows "Coming soon".
+Mobile (A.8) was not part of this build; it was built on 2026-12-04 (C.12).
 
 | # | Design said | Built | Why |
 |---|---|---|---|
@@ -642,7 +643,7 @@ The score runs in memory over at most 200 documents (well under a millisecond ea
 
 ## B.11 As built (valuex-backend, 2026-12-03)
 
-Migration `V59__photo_match_settings.sql` seeds the five settings. valuex-ai is unchanged. The mobile badge, partial label, banners and tap-to-details are **not built**: they wait with the A.8 screens.
+Migration `V59__photo_match_settings.sql` seeds the five settings. valuex-ai is unchanged. The mobile badge, partial label, banners and tap-to-details were built on 2026-12-04 (C.12).
 
 | # | Design said | Built | Why |
 |---|---|---|---|
@@ -773,6 +774,24 @@ Product owner decisions of 2026-12-04: all photo search mobile work (A.8, B.7, C
 | 9 | `filterHash` of filters, sort and `chipsVersion` | The cache key's `requestHash` covers near-place, filters and sort; `chipsVersion` is a separate part of the key; facets are cached with the ranking | |
 
 A shared example of a filtered response is `src/test/resources/fixtures/photo_search_filtered_response.json`. Saved searches do not carry `sellerRatingMin`.
+
+## C.12 As built (valuex-mobile photo search flow, 2026-12-04)
+
+The mobile part of US-039 (A.8) and US-040 (B.7) is built in `lib/features/photo_search`. The filter sheet, sort chips and facets of US-041 (C.7) are **not built** yet: they follow in a second mobile pull request.
+
+| # | Design said | Built | Why |
+|---|---|---|---|
+| 1 | `PhotoSearchLandingScreen`, `PhotoPreviewScreen`, `PhotoSearchResultsScreen` | One route `/photo-search`; the stages are views of one screen; `/premium-plans` is the paywall placeholder | The photo and search id stay in memory in one place, and Back steps through the stages |
+| 2 | `AsyncNotifier` with `idle` to `error` | `Notifier` with a sealed state: landing, preview, sending, results, failed, permission denied | |
+| 3 | Delete the picked temp file after the upload | Deleted as soon as its bytes are read | Nothing stays on the phone, even if the buyer never uploads |
+| 4 | Result rows with the match badge on the left (frame 06) | The shared `ListingCard` grid, two to a row, with `MatchBadge` on the photo | B.7 asks for the shared card; the grid was extracted so keyword search uses the same one |
+| 5 | Paywall with plan names and prices (frames 13, 14) | Message and buttons only | Plan data comes with US-038 (plan G9) |
+| 6 | Property hint | The app recognises the server's text "Property search is by text" | The advisory code is the same as any empty result; a separate code would be sturdier |
+| 7 | No results (frame 11) | Chips stay above the message | A chip edit that finds nothing can be undone |
+| 8 | Category chooser "existing category browser, goods only" | The category picker with Real Estate left out of the browse list; only a leaf can be chosen; a Real Estate leaf found by its search box is refused by the server | |
+| 9 | Multipart upload | The first in the app: a request retried after a token refresh now sends a copy of the body | |
+
+Not done: analytics events (plan G11); a run on a real device; latency measurement.
 
 ---
 
