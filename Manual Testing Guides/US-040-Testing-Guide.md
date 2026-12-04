@@ -1,6 +1,6 @@
 # US-040 Manual Testing Guide - Visual Search Results Ranking (backend)
 
-**Scope of this guide:** `valuex-backend`. The mobile badge and banners are not built, so every case is run over the API. `valuex-ai` is unchanged.
+**Scope of this guide:** `valuex-backend` over the API, and the mobile badge and banners (last section). `valuex-ai` is unchanged.
 
 ## 1. Prerequisites and setup
 
@@ -56,3 +56,17 @@ mvn test -Dtest='Photo*Test,RedisPhotoResultCacheTest*,DiscoverySettingTest,Open
 
 - A labelled set of query photos to check ranking quality and tune `PHOTO_MATCH_WEIGHT_CATEGORY` and the 60% line (O2). With the default weight, a listing in the right category with every attribute different still scores about 68%.
 - p95 under 800 ms for paging and chip edits is not yet measured.
+
+## Mobile app (added 2026-12-04)
+
+Setup as in the US-039 guide, mobile section.
+
+| # | Case | Steps | Expected |
+|---|---|---|---|
+| M1 | Badge | Search with a photo of a published item | Each card shows "NN% match"; the best ones also "Best match" with a tick; same order as the API |
+| M2 | Partial | A photo with no close listing | "Partial match" on the cards and "No close matches found. Showing similar categories" |
+| M3 | Low confidence | An ambiguous photo | "Results have a low match. Refine your search" |
+| M4 | Nothing found | A photo of something not listed | "No similar items found" with Take another photo, Browse categories, Search with words |
+| M5 | Paging | Scroll a search with more than 20 results | More cards load; no repeats |
+| M6 | Details | Tap a card; save it with the heart; go back | The listing opens; results are still there |
+| M7 | Keyword search | Search by words | No match badge |

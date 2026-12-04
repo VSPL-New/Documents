@@ -1,6 +1,6 @@
 # US-039 Manual Testing Guide - Photo-Based Search (backend and AI service)
 
-**Scope of this guide:** `valuex-ai` and `valuex-backend`. The mobile screens are not built yet (Sprint 13 LLD O8: they wait for the Design review), so every case is run over the API.
+**Scope of this guide:** `valuex-ai` and `valuex-backend` over the API (sections 1 onwards), and the mobile screens (last section).
 
 **Not covered by US-039:** match percentage, labels and the 60% line (added by US-040, see [its guide](US-040-Testing-Guide.md)); price, place, condition and rating filters and sorting (US-041).
 
@@ -82,3 +82,28 @@ pytest --cov=app
 mvn clean verify
 mvn test -Dtest='PhotoSearch*Test,AiPhotoGatewayClientTest'
 ```
+
+## Mobile app (added 2026-12-04)
+
+Run the app against the local backend with `PHOTO_SEARCH_ENTITLEMENT_STUB=true`, signed in as an active user:
+
+```bash
+flutter run --dart-define-from-file=config/dev_android.json
+```
+
+| # | Case | Steps | Expected |
+|---|---|---|---|
+| M1 | Entry points | Tap the camera on Home; then the camera in the Search field | "AI Photo Search" opens both times; a signed-out user is sent to sign in |
+| M2 | Camera | Use Camera, take a photo, Retake, then Use photo | Preview each time; upload progress, then "Looking at your photo…", then results with chips |
+| M3 | Gallery | Choose from Gallery | Same flow |
+| M4 | Cancel | Cancel while uploading or analysing | Back to the preview; no results appear later |
+| M5 | Permission | Deny the camera, then deny it permanently | "Allow camera access" with Open settings and Choose from Gallery |
+| M6 | Small photo | Pick a picture under 480 px | "Image quality too low", with no request in the backend log |
+| M7 | Quota | With the stub off, or a limited plan | Paywall with the message; "Upgrade to Premium" opens the placeholder; Maybe later returns |
+| M8 | Chips | Tap the category chip and pick another; tap an attribute chip; remove a chip | New results each time; used count unchanged |
+| M9 | Errors | Stop `valuex-ai`; then stop OpenSearch; then switch the phone offline | Unavailable screen with Search with words and Try again; offline message with Try again |
+| M10 | Expired | Leave results open past the session time, then edit a chip | "This search has expired. Take the photo again." |
+| M11 | Nothing kept | After a search, look at the app cache folder | No copy of the photo |
+| M12 | Language and text size | Hindi, text at 200%, TalkBack or VoiceOver | Nothing overlaps; chips and match percentages are read out |
+
+Automated: `flutter test --dart-define=SKIP_PIXEL_CONTRAST=true test/features/photo_search`.
