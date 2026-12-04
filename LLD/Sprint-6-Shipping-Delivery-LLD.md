@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 6: Shipping & Delivery
 
-**Document Version:** 1.1 (2026-11-30). Design; Part B (US-092, see B.7), Part A (US-112, see A.12), Part D (US-026, see D.7), Part C (US-122, see C.14), Part E (US-027, see E.8), Part F (US-028, see F.5) and Part G (US-029, see G.8) are built. Decisions marked **Proposed** need product-owner confirmation; they are collected in Part M.4.
+**Document Version:** 1.2 (2026-12-01). Design; Part B (US-092, see B.7), Part A (US-112, see A.12), Part D (US-026, see D.7), Part C (US-122, see C.14), Part E (US-027, see E.8), Part F (US-028, see F.5) and Part G (US-029, see G.8) are built. Decisions marked **Proposed** need product-owner confirmation; they are collected in Part M.4.
 **Product:** ValueX
 **Sprint:** Sprint 6 - Shipping & Delivery
 **Stories Covered:** US-092, US-122, US-112, US-026, US-027, US-028, US-029, US-032, US-030, US-031, US-024, US-085 (all twelve Sprint 6 stories)
@@ -22,6 +22,8 @@
 | 0.9 | 2026-11-29 | **US-027 built.** E.8 records the as-built differences: endpoints in the order module behind `PickupBookingPort`, the options and schedule shapes (availability per date, consent per address, the buyer's courier, schedule or reschedule mode), the courier check before the locks, shipment-then-order locking, `V50__pickup_scheduling.sql` (reschedule date and slot, `pickup_reminded_at`, the booking index, `PICKUP_DAYS_AHEAD`), the reschedule path that keeps the booked pickup until the courier accepts, `PickupSlaJob`, `SupportEscalationPort` as a log line and metric, the new `PICKUP_SCHEDULE_REMINDER` notification, the dev schedule-and-book stand-in removed, and the mobile screen and View Schedule sheet. G8 and G14 decided; hand-offs from A.12, D.7 and C.14 closed. |
 | 1.0 | 2026-11-29 | **US-028 built.** F.5 records the as-built differences: the courier's reason carried on partner events and written into the history note, `PickupFailureReason` keyword classes, `PickupExceptionHandler` called by the event processor (automatic reschedule to the next working day in the same slot, or support escalation), seller notifications `PICKUP_FAILED` and the new `PICKED_UP` receipt (0.5), `CONFIRM_PICKUP` also from `PICKUP_FAILED` and `PICKUP_RESCHEDULED` (B.3). G10 decided. No API or migration. |
 | 1.1 | 2026-11-30 | **US-029 built.** G.8 records the as-built differences. US-023 is not built, so US-029 also builds `BuyerOrderStatus`, the buyer `ORDER_STATUS_CHANGED` for the four shipping states, and the realtime `order.updated` (G.3 and G.6 assumed them). Other changes: `V52__shipment_tracking.sql` (two escalation markers, `eta_source`, the two settings); a scan that moves nothing still refreshes `last_event_at` and `eta`; `TrackingStaleJob`; admin lost and found endpoints; the tracking link is copied in the app, with no browser plug-in. Rows in 0.3, 0.5 and B.2 updated. |
+| 1.3 | 2026-12-01 | **US-032 built** (backend and mobile, G18). H.9 records the as-built differences: migration `V57`, the courier's reason and the buyer-fault count, the reschedule API with the new code `ERROR_LOGISTICS_UNAVAILABLE`, `NdrTimeoutJob` (re-attempt and return retry), `deliveryAction` on the partner port, the RTO and lost refund through `EscrowRefundService` (ledger written at `REFUND_PROCESSED`, kept shipping as `FEE`), `PaymentRefundSettledEvent`, the four notifications, the tracking `RESCHEDULE_DELIVERY` action and the mobile screen. G11, G18 and G22 are decided. |
+| 1.2 | 2026-12-01 | **US-023 built** (Sprint 5 LLD H.3): the hand-offs to US-023 are closed: the Incoming Orders details button (A.8), the buyer's `sellerProofs` (D), the buyer's other `ORDER_STATUS_CHANGED` statuses (F, G.8), the order details `TRACK` and `CONFIRM_RECEIPT` entry points (G.8, I.7) and the seller's view of the buyer's frozen photos (J.7). |
 
 **Reference Documents:**
 - [Sprint-plan.md](../Sprint-plan.md) - Sprint 5 and Sprint 6 sections
@@ -124,7 +126,7 @@ The full shipment machine, its exceptions and the mapping to order triggers are 
 | `PICKUP_DAYS_AHEAD` (built, US-027, `V50`) | 7 | 1 to 14 | US-027 date picker |
 | `PICKUP_MAX_RESCHEDULES` | 2 | 0 to 5 | US-092, US-027, US-028 (seller reschedules and failed pickups together) |
 | `DELIVERY_MAX_ATTEMPTS` | 3 | 1 to 5 | US-092, US-032 |
-| `NDR_RESPONSE_HOURS` | 24 | 6 to 72 | US-032 |
+| `NDR_RESPONSE_HOURS` (built, US-032, `V57`) | 24 | 6 to 72 | US-032 |
 | `TRACKING_STALE_HOURS` (built, US-029, `V52`) | 24 | 6 to 96 | US-029, US-023 |
 | `TRACKING_POLL_MINUTES` | 30 | 10 to 240 | US-029 polling fallback |
 | `LOST_INVESTIGATION_DAYS` (built, US-029, `V52`) | 7 | 1 to 30 | US-092, US-029 (no scan this long: support is asked to confirm with the courier, G.8) |
@@ -161,6 +163,7 @@ Environment and properties: `valuex.shipping.provider` (`stub` | `mock` | `shipr
 | `ERROR_MAX_ATTEMPTS_REACHED` | 409 / notification | Item returned to seller. Refund initiated | US-032 |
 | `ERROR_INVALID_RESCHEDULE_TIME` | 422 | Selected time unavailable | US-032 |
 | `WARNING_FINAL_ATTEMPT` | response flag | This is your last delivery attempt | US-032 |
+| `ERROR_LOGISTICS_UNAVAILABLE` (new, US-032 H.9) | 503 | We could not reach the courier. Please try again | US-032 |
 | `WARNING_ITEM_MISMATCH` | client | Item doesn't match? File a dispute before confirming | US-030 |
 | `WARNING_CANNOT_UNDO` | client | Once confirmed, you cannot dispute quality | US-031 |
 | `ERROR_ALREADY_CONFIRMED` | 409 | Item already confirmed | US-031 |
@@ -180,7 +183,7 @@ Codes that already exist are reused: `ERROR_ORDER_NOT_FOUND` (404), `ERROR_ORDER
 | `OrderStatusChangedEvent` (built, US-090) | `OrderTransitionService` | US-023 buyer notification and `order.updated` (Sprint 5); Sprint 6 adds the seller rows below |
 | `ShipmentStatusChangedEvent` (new) | `ShipmentTransitionService` | `order.updated` realtime refresh; notifications for shipment-only states (pickup failed, delayed, delivery failed) |
 | `ShipmentBookingFailedEvent` (new) | `ShipmentBookingService` | Seller notification `ERROR_SHIPMENT_CREATION_FAILED`, support escalation |
-| `OrderCompletedEvent` (HLD `OrderCompleted`) | `OrderConfirmationService` | `EscrowReleaseService` (US-024), ratings (Sprint 8) |
+| `OrderCompletedEvent` (HLD `OrderCompleted`; built, US-031 J.7) | `OrderConfirmationService` (buyer and auto-confirmation) | `OrderConfirmationNotificationListener` (built), `EscrowReleaseService` (US-024), ratings (Sprint 8) |
 | `EscrowReleasedEvent` (HLD `EscrowReleased`) | `EscrowReleaseService` | US-085 notification, `user_transactions` |
 | `PayoutCompletedEvent`, `PayoutFailedEvent` (new) | `PayoutService` | US-085 notifications, admin alert |
 | `ShipmentRefundRequestedEvent` (new) | `ShipmentExceptionService` (RTO, lost) | `EscrowRefundService` |
@@ -202,7 +205,11 @@ In-app and push notifications (type: recipient, title / body; English and Hindi 
 | `DELIVERY_RETURNING` | Buyer, Seller | `ERROR_MAX_ATTEMPTS_REACHED` text | `orders` |
 | `SHIPMENT_LOST` | Buyer, Seller | `ERROR_ITEM_LOST` text | `orders`, high |
 | `RECEIPT_PROOF_REQUESTED` (built, US-030 I.7; replaces US-029's "delivered" `ORDER_STATUS_CHANGED`) | Buyer | Your item is delivered / Check it and confirm within {days} days | `orders` |
-| `ORDER_AUTO_CONFIRMED` | Buyer, Seller | `AUTO_RELEASE_NOTIFICATION` text | `orders` |
+| `ORDER_CONFIRMED` (built, US-031 J.7, plan G5) | Seller | Item received / {buyer} confirmed receipt of {orderNumber} | `orders` |
+| `ORDER_AUTO_CONFIRMED` (built, US-031 J.7) | Buyer, Seller | Order completed / `AUTO_RELEASE_NOTIFICATION` text | `orders` |
+| `RECEIPT_CONFIRM_REMINDER` (built, US-031 J.7, plan G4) | Buyer | Confirm your item / {hours} hours left to confirm or report a problem | `orders` |
+| `RETURN_DELIVERED` (new, built US-032 H.9, plan G3) | Seller | Your item is back with you / The courier has returned your item | `orders` |
+| `REFUND_INITIATED` (new, built US-032 H.9, plan G3) | Buyer | Refund initiated / Refund of ₹{amount} initiated. Expect it in 5 to 7 business days | `orders` |
 | `PAYMENT_RELEASED` | Seller | US-085 content | `payments`, high |
 | `PAYOUT_COMPLETED`, `PAYOUT_DELAYED`, `PAYOUT_METHOD_REQUIRED` | Seller | US-085 texts | `payments` |
 
@@ -698,8 +705,8 @@ What differs from A.1 to A.10, and why. Plan: [US-112-Implementation-Plan.md](..
 
 - **Route:** `/seller/orders` is declared before the seller profile pattern `/seller/:sellerId`, which would otherwise match it. Seller ids are UUIDs, so no profile is hidden. The route guard treats it as its own page: `ACTIVE` accounts only, signed in only.
 - **Sample data:** `SELLER_ORDERS=mock` (dev only) serves the four Make orders, without photos; the default is the backend (plan G12).
-- **Buttons that open screens not built yet** answer "This is coming soon": Reject (US-059), Continue Packing, Schedule Pickup, View Schedule, Reschedule Pickup (US-026, US-027), and the order details button (US-023). Start Packing calls the endpoint first. *(US-026 and US-027 have since been built: only Reject and the order details button still say "coming soon"; see D.7 and E.8.)*
-- **Refresh:** the page reloads on open, on pull down, after an action and on Retry. A tapped `NEW_ORDER` push opens the page fresh. There is no `order.updated` listener (that event comes with US-023), and no refresh on a push that arrives while the app is open, because the app has no foreground push stream yet. The Profile badge reloads when the seller comes back from the page.
+- **Buttons that open screens not built yet** answer "This is coming soon": Reject (US-059), Continue Packing, Schedule Pickup, View Schedule, Reschedule Pickup (US-026, US-027), and the order details button (US-023). Start Packing calls the endpoint first. *(US-026 and US-027 have since been built: only Reject and the order details button still say "coming soon"; see D.7 and E.8.)* **US-023:** the order details button now opens the order details for every order.
+- **Refresh:** the page reloads on open, on pull down, after an action and on Retry. A tapped `NEW_ORDER` push opens the page fresh. There is no `order.updated` listener (that event comes with US-023), and no refresh on a push that arrives while the app is open, because the app has no foreground push stream yet. The Profile badge reloads when the seller comes back from the page. **US-023** publishes `order.updated` on every order move; this page still reloads on open and return.
 - **Android:** new `orders` notification channel (high importance), named in English and Hindi.
 
 **Hand-offs**
@@ -707,7 +714,7 @@ What differs from A.1 to A.10, and why. Plan: [US-112-Implementation-Plan.md](..
 | To | What |
 |---|---|
 | US-021 | Create the `NEW_ORDER` notification for the seller with the deep link `/seller/orders` (Sprint 5 E.5 step 7); create the shipment through `ShipmentCreationPort`, since the queue reads one shipment per order |
-| US-023 | Order details page (the card's details button) and the `order.updated` realtime refresh of this page |
+| US-023 | Order details page (the card's details button) and the `order.updated` realtime refresh of this page. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).** |
 | US-026, US-027 | Pack & Upload Proof, pickup scheduling and the schedule view, opened from Continue Packing, Schedule Pickup, View Schedule and Reschedule Pickup; Start Packing then opens packing instead of the message |
 | US-059 | The seller cancellation opened by Reject |
 | US-031 (Part J) | The buyer's confirmation, and the auto-confirmation after `SELF_PICKUP_CONFIRM_DAYS`, of a handed-over self-pickup order; until then it stays in Shipped with "Handed over" |
@@ -940,7 +947,7 @@ Built on `feature/US-092-shipping-lifecycle` ([plan](../US-Implementation-Plans/
 - **`ShipmentCreationPort`** lives in `order.application.port` (caller's module, like `DeliveryEligibilityPort`) with `ShipmentCreationRequest(orderId, deliveryMode, quotedCost, declaredValue, eta)`; implemented by `shipping.infrastructure.order.ShipmentCreationAdapter`. The package size and `partner` are not set yet: the listing's packed weight and size and `valuex.shipping.provider` arrive with US-122. A second shipment for an order is refused (`IllegalStateException`, plus the unique key). **Closed by US-122 (2026-11-28, C.14):** `ShipmentCreationRequest` also carries `listingId`, `courierId` and `courierName`, and `ShipmentCreationAdapter` copies the listing's package (through `ShipmentPackagePort`), the courier and the partner (`valuex.shipping.provider`).
 - **`Shipment` entity** maps only the columns US-092 uses (status, quoted cost, declared value, the two counters, `eta`, `last_event_at`, `picked_up_at`, `delivered_at`, `rto_initiated_at`); the pickup, booking and package columns are mapped by US-026, US-027 and US-122. `rto_initiated_at` is also set when a found item goes back to the seller (`FOUND`). **Closed by US-122 (C.14):** the entity now also maps the booking, package, courier and pickup-location columns, with domain methods for each booking step; the status is still changed only through `ShipmentTransitionService`.
 - **Settings:** `FulfilmentSetting` holds only `PICKUP_MAX_RESCHEDULES` and `DELIVERY_MAX_ATTEMPTS`; `PlatformSettingsService.fulfilment()` reads them. Later stories add their keys.
-- **Not built here:** the `HANDED_OVER` order trigger (S10, with US-112's mark-handed-over); a listener for `ShipmentRefundRequestedEvent` (US-032); notification listeners for `ShipmentStatusChangedEvent` (Parts E to J). `SHIPMENT_NOT_FOUND` is an internal code (no API yet).
+- **Not built here:** the `HANDED_OVER` order trigger (S10, with US-112's mark-handed-over); a listener for `ShipmentRefundRequestedEvent` (US-032; **closed by US-032**, H.9); notification listeners for `ShipmentStatusChangedEvent` (Parts E to J). `SHIPMENT_NOT_FOUND` is an internal code (no API yet).
 - **Closes US-090 plan gap G5:** a lost shipment now opens an investigation (`INVESTIGATION_OPENED`) and asks for the refund.
 
 ---
@@ -1233,7 +1240,7 @@ Built on `feature/US-122-shiprocket-delivery` in valuex-backend and valuex-mobil
 | S6 courier choice | `PUT /cart/items/{id}/delivery` accepts `courierId`; a courier no longer in the list answers `ERROR_COURIER_NOT_AVAILABLE`; the choice is stored on the cart line and copied to the order (`shipping_courier_id`, `shipping_courier_name`) and to the shipment. The delivery terms are `DELIVERY-2`. |
 | C.6 booking | `COURIER` step: if the buyer's courier is not in the serviceability answer, the closest by price and then date is assigned and `courier_substituted` is set; a higher cost is absorbed, logged and counted (`shipping.cost_difference`, `shipping.shipment.substituted`). Retries 1, 5, 15, 60 and 240 minutes, five runs, a five-minute lease on the row; the first attempt starts after the commit (`ShipmentBookingTrigger`, switched off in tests by `valuex.shipping.job.async-triggers=false`). `ShipmentPickupScheduler` is the entry point US-027 calls. |
 | C.7 events | `LogisticsWebhookController` rejects a wrong or missing `x-api-key` with 401 and a body above 64 KB; `ShipmentEventStore` inserts with `ON CONFLICT (partner, dedupe_key) DO NOTHING` and takes pending rows with `SKIP LOCKED`; `ShipmentEventProcessor` applies them through `ShipmentStatusMapper` (label to action, C.7.1). Jobs: `ShipmentBookingJob`, `ShipmentEventJob`, `ShipmentTrackingPollJob`, `ShipmentEventRetentionJob` (180 days); intervals and batch size are under `valuex.shipping.job.*`. |
-| C.3 `deliveryAction` | Not built; it belongs to US-032 (NDR actions). `LogisticsPartnerPort` has the other methods of C.3. |
+| C.3 `deliveryAction` | Not built; it belongs to US-032 (NDR actions). `LogisticsPartnerPort` has the other methods of C.3. **Closed by US-032 (2026-12-01, H.9).** |
 | C.3 dev simulation | `DevShipmentSimulationController` (dev and test profiles only): `POST /api/v1/dev/shipments/{id}/schedule-and-book` (removed by US-027, E.8), `POST /api/v1/dev/logistics/{awb}/events`, `GET /api/v1/dev/shipments/{id}`. `DevOrderSimulationController` adds `POST /api/v1/dev/orders {cartItemId}` so a delivery order and its shipment can be made without US-021 and the payment gateway (decision of 2026-11-28: sprint 5 pieces that are not built are mocked). |
 
 **Not covered by US-122 (hand-offs).**
@@ -1376,7 +1383,7 @@ The design above stands, with these differences ([plan](../US-Implementation-Pla
 
 **Buyer view:**
 - `PackingService.sellerProofs(orderId)` returns the submitted photos with signed links for 10 minutes. There is no buyer endpoint yet.
-- US-023 adds `sellerProofs` to the buyer's order details.
+- US-023 adds `sellerProofs` to the buyer's order details. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).**
 
 **Retention (plan G4):**
 - `media_assets.retention_until` stays empty while the order is open.
@@ -1406,7 +1413,7 @@ The design above stands, with these differences ([plan](../US-Implementation-Pla
 | Story | Work |
 |---|---|
 | US-122 | Package prefill from the listing; renumber `V47` if US-026 merges first |
-| US-023 | `sellerProofs` on the buyer's order details |
+| US-023 | `sellerProofs` on the buyer's order details. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).** |
 | US-027 | Schedule Pickup after packing |
 | US-030 | Buyer receipt photos (`order_proofs` rows with party `BUYER`; the minimum size of `BUYER_DELIVERY_EVIDENCE`). **Done (I.7).** |
 | US-031 / US-024 | Retention date of the photos |
@@ -1585,7 +1592,7 @@ Built on `feature/US-028-pickup-events` in valuex-backend ([plan](../US-Implemen
 
 **Hand-offs closed:** E.8 (US-028 calls `ShipmentPickupScheduler.reschedule` with the `SYSTEM` actor); C.14 / US-122 plan (pickup exception handling beyond the plain shipment move).
 
-**Left to other stories:** the app's English and Hindi text for `PICKUP_FAILED` and `PICKED_UP` (G2, with US-029; **closed by US-029**, G.8); the buyer's status notifications (US-023; the four shipping states are built by US-029); cancelling after a final failure (Sprint 7, G12).
+**Left to other stories:** the app's English and Hindi text for `PICKUP_FAILED` and `PICKED_UP` (G2, with US-029; **closed by US-029**, G.8); the buyer's status notifications (US-023; the four shipping states are built by US-029); cancelling after a final failure (Sprint 7, G12). The buyer's other statuses: **closed by US-023** (awaiting pickup, cancelled, returned to seller).
 
 ---
 
@@ -1690,9 +1697,9 @@ Built on `feature/US-029-shipment-tracking` in valuex-backend and valuex-mobile 
 | — | The app's English and Hindi text for `PICKUP_FAILED` (per outcome) and `PICKED_UP` (the receipt) closes the US-028 G2 hand-off. `PICKED_` is added to the Orders tab prefixes, because `PICKED_UP` was falling into "Others". |
 
 **Not covered (hand-offs):**
-- **US-023:** the order details tracking card and `TRACK` action, and the buyer statuses other than the four shipping ones. Both can reuse `ShipmentTrackingPort`, `BuyerOrderStatus`, the listener and `order.updated`.
-- **US-032:** `DELIVERY_FAILED`, the NDR window and `RESCHEDULE_DELIVERY`.
-- **H.5:** the refund after a loss.
+- **US-023:** the order details tracking card and `TRACK` action, and the buyer statuses other than the four shipping ones. Both can reuse `ShipmentTrackingPort`, `BuyerOrderStatus`, the listener and `order.updated`. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).**
+- **US-032:** `DELIVERY_FAILED`, the NDR window and `RESCHEDULE_DELIVERY`. **Closed by US-032 (2026-12-01, H.9).**
+- **H.5:** the refund after a loss. **Closed by US-032 (2026-12-01, H.9):** `EscrowRefundService` refunds a lost item in full.
 - **Follow-up:** opening the courier page in a browser, once `url_launcher` can be added.
 
 ---
@@ -1762,6 +1769,35 @@ Sprint 7 keeps the review-based refunds (`REFUND_REVIEW`); this path is only for
 ## H.8 Tests
 
 Counter and RTO at the third failure; final-attempt flag on the second; reschedule rules; partner refusal; timeout job; RTO and lost refunds (amount rules, idempotency, escrow not held); refund failure from the gateway leaves `REFUND_APPROVED` for the refund reconciliation already in US-117. Mobile: attempt indicator, warning, date limits, address fields.
+
+## H.9 As built (US-032, 2026-12-01)
+
+Built on `feature/US-032-failed-delivery-rescheduling` in valuex-backend and valuex-mobile ([plan](../US-Implementation-Plans/US-032-Implementation-Plan.md), gaps G1 to G13 decided 2026-12-01). The owner decided G18 (build the mobile screen here), G11 (refund amounts) and G22 (automatic re-attempt).
+
+**Migration `V57__failed_delivery.sql`** adds to `shipments`:
+- `delivery_failure_reason`: the latest failure's reason class, with a CHECK.
+- `buyer_fault_attempts`: a counter, never above `delivery_attempts`.
+- `rto_action_pending`: set when ValueX still has to ask the courier for the return.
+
+It also adds the partial indexes `idx_shipments_ndr_due` and `idx_shipments_rto_pending`, and the setting `NDR_RESPONSE_HOURS` (24, 6 to 72). `ndr_respond_by` (V46) is now mapped.
+
+**Differences from H.2 to H.7:**
+
+| Design | As built |
+|---|---|
+| H.2 `DeliveryFailureHandler`, reason classes | `shipping.application.service.DeliveryFailureHandler.onDeliveryFailed`, called by `ShipmentEventProcessor` only after it applied `FAIL_DELIVERY`, so a repeated "Undelivered" is ignored. `shipping.domain.DeliveryFailureReason.classify(text)` uses an ordered keyword table: refused, then address, then unavailable, else `OTHER`. `BUYER_UNAVAILABLE` and `REFUSED` are the buyer's fault. After the last attempt the shipment is already `RETURN_TO_SELLER`, so only the reason is recorded. The handler also takes the courier's own return (`onPartnerReturn`, which clears `rto_action_pending`) and "RTO Delivered" (`onReturnDelivered`, which tells the seller). Metric `shipping.delivery.failed{reason, outcome}`. |
+| H.3 API | `order.api.DeliveryRescheduleController` → `DeliveryRescheduleService` → `order.application.port.DeliveryReschedulePort`, implemented by `shipping.infrastructure.order.DeliveryRescheduleAdapter` → `shipping.application.service.DeliveryRescheduler`. GET answers `{orderId, orderNumber, attempt{count,max}, finalAttempt, respondBy, reason, dates, slots, address{line1,line2,landmark,city,state,pincode}, phone}`; the landmark is always empty because the order does not keep one. The slots are the three pickup slots (plan G8). Each rule's code follows H.3, with these additions: a self-pickup order answers `ERROR_ORDER_ACTION_NOT_ALLOWED`; another person's or a deleted order answers `ERROR_ORDER_NOT_FOUND`; `city`, `state` or `pincode` in the body answers `ERROR_VALIDATION` 400; the phone must be 10 digits starting 6 to 9 (plan G13). **New code `ERROR_LOGISTICS_UNAVAILABLE` (503)**: the courier could not be reached, so nothing changed and the buyer may try again. H.3 only covered a refusal. |
+| H.3 partner call, then the move | `DeliveryRescheduler` reads the shipment, asks the courier outside any transaction, then locks the row and checks it again. A scan that arrived meanwhile wins (`NOT_OPEN`, 409). The re-attempt sends the corrected phone, "line 2, Landmark: x" as `address2`, and "Preferred time hh:mm-hh:mm" as `comments`. The history note holds the slot, the masked phone and which fields changed; the order's address snapshot is not changed (plan G7). `eta` is the chosen date with `eta_source = PARTNER`. Metric `shipping.delivery.rescheduled{actor, outcome}`. |
+| H.3 `NdrTimeoutJob` | Every 15 minutes (`valuex.shipping.job.ndr-timeout-interval-ms`). Failed deliveries past `ndr_respond_by` are re-attempted on the next working day (`PickupDays.nextWorkingDay`, Sunday skipped) with actor `SYSTEM`. The job also asks again for returns still marked `rto_action_pending` (plan G6). A courier that cannot be reached leaves the row for the next run. |
+| H.4 return after the last attempt | Already built in US-092: `ShipmentTransitionService.move` applies `RETURN`. On any move into `RETURN_TO_SELLER` from `DELIVERY_FAILED` or `DELIVERY_RESCHEDULED`, whether from our limit or the courier's RTO, the service now publishes `ShipmentRefundRequestedEvent(RTO)` and `DeliveryReturningEvent`. A found item (`FOUND`) publishes neither. Only a return ValueX decided sets `rto_action_pending`. `RtoActionSender` asks the courier after commit (`ReturnToSeller`), in a new transaction; metric `shipping.rto.requested{result}`. |
+| C.3 `deliveryAction` | `LogisticsPartnerPort.deliveryAction(awb, DeliveryAction)`, with the sealed type `ReAttempt(date, phone, addressLine, comment)` or `ReturnToSeller(comment)`. Shiprocket: `POST /ndr/{awb}/action` with `action` `re-attempt` or `return`, `deferred_date`, `phone`, `address2` and `comments`. The path and fields are still to verify (G19) and are kept in `ShiprocketApi`. A 400 or 422 answers `INVALID_TIMESLOT`. The mock courier records the actions and can be told to fail (`Step.NDR`). |
+| H.5 refund | `escrow.application.service.EscrowRefundService`. (1) After the shipment change commits, in a new transaction: the escrow must be `ESCROW_HELD` (anything else is logged and counted as `escrow.auto_refund{outcome=skipped}`). It moves to `REFUND_APPROVED` with the new trigger `AUTO_REFUND`, and `PaymentRefundService.requestRefund` plus `approveAndExecute` pay back the amount on the checkout payment. The refund's reason is `SHIPMENT_<RTO or LOST>:<orderId>`, because one checkout payment may cover several orders. (2) `PaymentRefundService` now publishes **`PaymentRefundSettledEvent`** when a refund is processed, at once or by callback (plan G10). The escrow then takes `PROCESS_REFUND` with the ledger lines. **Deviation from H.5 step 2:** no ledger row is written at `AUTO_REFUND`, because the reconciliation (`EscrowAccountRepository.countLedgerMismatches`) expects the full balance while the escrow is `REFUND_APPROVED`. The `REFUND` row (reference: the refund id) is written at `REFUND_PROCESSED`, and kept shipping is written as a `FEE` row with reference `SHIPPING_KEPT:<orderId>`. `EscrowService` now accepts `FEE` lines in a refund. Amounts (G11, decided): a lost item refunds everything held; a return refunds everything except the shipping when an attempt failed through the buyer (read through `escrow.application.port.ShipmentRefundBasisPort`, implemented in shipping). This listener also closes the US-092 hand-off: a lost item is now refunded. |
+| 0.5 notifications | `TrackingNotificationListener` sends `DELIVERY_FAILED` to the buyer (HIGH, `/orders/{id}/reschedule-delivery`, once per attempt, `params.finalAttempt` and `warning`); `DELIVERY_RETURNING` to the buyer (`ERROR_MAX_ATTEMPTS_REACHED` text, `/orders/{id}`) and to the seller ("Your item is coming back", `/seller/orders`, `params.role`); `RETURN_DELIVERED` to the seller; and `REFUND_INITIATED` to the buyer ("Refund of ₹x initiated. Expect it in 5 to 7 business days"). `PushPolicy` and `PushCopy` have English and Hindi rows for each. The plain US-023 `ORDER_STATUS_CHANGED` for `RETURN_TO_SELLER` is no longer sent, because `DELIVERY_RETURNING` replaces it, the same way US-030 replaced the delivered message. |
+| G.2 tracking | `ShipmentTrackingPort.TrackingView` gains `rescheduleBy`. `OrderTrackingService` offers `RESCHEDULE_DELIVERY` to the buyer only, while the shipment is `DELIVERY_FAILED` and before `rescheduleBy` (closes the US-029 plan G3 hand-off). |
+| H.7 mobile | `RescheduleDeliveryScreen` (route `/orders/:orderId/reschedule-delivery`, opened from the push and from the new "Reschedule delivery" button on `TrackingScreen`). It shows the reason, "Attempt n of 3" as a progress bar, the final-attempt warning, the deadline, the 7 days (the US-027 date chips) and the slots (the US-027 slot grid) with "The courier will try to come at this time", and the address section with line 2, landmark and phone fields. The address section comes first for `ADDRESS_ISSUE`. After a successful reschedule the screen shows the new estimate and a "Track order" button. A closed window or the last attempt is explained in place of the form. There is no Make design, so the screen uses the design-system components (plan G1). English and Hindi text; 320 px and 200 % text are tested. |
+| — | Dev endpoint `POST /api/v1/dev/shipments/{id}/ndr-expire` (dev and test profiles only): it closes the reschedule window and runs the timeout job once. |
+
+**Not covered (hand-offs):** reverse logistics and relisting after a return (US-034, US-125 or Sprint 7, G15); verifying the Shiprocket NDR call against the live API (G19).
 
 ---
 
@@ -1838,10 +1874,10 @@ Built on `feature/US-030-buyer-receipt-proof` in valuex-backend and valuex-mobil
 | I.5 mobile | `ReceiptScreen` (route `/orders/:orderId/receipt`) follows the Make "Confirm Delivery" screen (plan G10):<br>• header "Confirm Delivery" / "Upload proof images";<br>• order card with the confirm-by date (G15);<br>• the checklist card;<br>• three fixed slots, slot 1 for the package and slots 2 and 3 for the item (G12), with upload, retry, remove and the time added;<br>• "n/3 photos uploaded";<br>• a collapsed "Seller's packing photos" row (G15);<br>• **Confirm & Release Payment**, always enabled (G13), "coming soon" until US-031 (G2);<br>• the amber warning card with **Report a problem** and the `WARNING_ITEM_MISMATCH` text, "coming soon" (G5, G14);<br>• the escrow note, without the payment line for Pay at Pickup.<br>It opens from the notification and from Track order. The media upload steps moved to `data/evidence_upload.dart`, shared with packing. `SELLER_ORDERS=mock` uses `MockReceiptRepository`. `RECEIPT_` is added to the Orders tab prefixes. |
 
 **Hand-offs:**
-- **US-031:** confirming, freezing the buyer's photos (`OrderProof.submit`), the seller's view of them after confirmation, and the auto-confirmation job on `idx_orders_confirm_due`; replace the "coming soon" on **Confirm & Release Payment**.
-- **US-031 / US-024:** the photos' retention date.
+- **US-031:** confirming, freezing the buyer's photos (`OrderProof.submit`), the seller's view of them after confirmation, and the auto-confirmation job on `idx_orders_confirm_due`; replace the "coming soon" on **Confirm & Release Payment**. **Built (J.7)**, except the seller's view of the photos, which moved to US-023 (US-031 plan G9).
+- **US-031 / US-024:** the photos' retention date. **Built by US-031 (J.7).**
 - **Sprint 8 / 11:** **Report a problem** (dispute or support).
-- **US-023 / US-070:** the order details action `CONFIRM_RECEIPT` and the **Confirm Delivery** button of the Make "My Orders" card, linking to `/orders/{id}/receipt`.
+- **US-023 / US-070:** the order details action `CONFIRM_RECEIPT` and the **Confirm Delivery** button of the Make "My Orders" card, linking to `/orders/{id}/receipt`. **US-023 built both** (order details and My Orders).
 
 ---
 
@@ -1900,6 +1936,33 @@ Orders in `BUYER_PROOF_PENDING` or `BUYER_CONFIRMATION_PENDING` with `confirm_by
 ## J.6 Tests
 
 Each row of J.2's table; idempotency with and without the key; dispute and admin hold; the auto job (due edge, dispute excluded, both notifications); race between the job and the endpoint (one completion, one event).
+
+## J.7 As built (US-031, 2026-11-30)
+
+Built on `feature/US-031-delivery-confirmation` in valuex-backend and valuex-mobile ([plan](../US-Implementation-Plans/US-031-Implementation-Plan.md), gaps G1 to G11 decided 2026-11-30).
+
+**Migration `V55__delivery_confirmation.sql`:**
+- It adds `orders.completed_at`, and `orders.confirmed_by` (`BUYER` or `SYSTEM`, with a CHECK constraint) (plan G3).
+- It adds `orders.confirm_idempotency_key` (G1) and `orders.confirm_reminded_at` (G4).
+- It is V55 because `V53__checkouts.sql` (US-021) clashed with US-030's `V53__buyer_receipt.sql` on `main` and was renamed to V54 in a separate fix.
+
+**Differences from J.2 to J.5:**
+
+| Design | As built |
+|---|---|
+| J.2 service | `OrderConfirmationService.confirm(buyerId, orderId, key)` and `autoConfirm(orderId, now)`. They share one private `complete` with the J.2 moves.<br><br>**Idempotency key (G1):**<br>• The header is optional; the app always sends it.<br>• A blank key, or one over 64 characters, answers `ERROR_VALIDATION` (400).<br>• On a completed order, only the key stored in `confirm_idempotency_key` gets 200. No key or another key gets `ERROR_ALREADY_CONFIRMED`.<br><br>**Order of checks:**<br>• `COMPLETED`;<br>• `DISPUTE_RAISED` → `ERROR_DISPUTE_PENDING`;<br>• a state J.2 does not allow → `ERROR_ORDER_ACTION_NOT_ALLOWED`;<br>• escrow on `ADMIN_HOLD` (new `EscrowHoldPort`, implemented by `escrow.infrastructure.order.EscrowHoldAdapter`; false without escrow) → `ERROR_DISPUTE_PENDING`. |
+| J.2 self-pickup | All four moves have the buyer as actor, `REQUEST_BUYER_PROOF` included. `TrackingNotificationListener` sends no `RECEIPT_PROOF_REQUESTED` when the buyer made that move, because the order completes in the same transaction. A seller who taps **Mark as handed over** afterwards gets `ERROR_ORDER_ACTION_NOT_ALLOWED`. |
+| J.2 on success | **Photos:**<br>• the buyer's drafts are submitted (`OrderProof.submit`);<br>• `media_assets.retention_until` is set to completion plus 2 years for both parties' proofs, through the new `OrderEvidencePort.retain` (D.7 hand-off, G8).<br><br>**Event:** `OrderCompletedEvent(orderId, orderNumber, buyerId, sellerId, buyerName, paymentOption, confirmedBy, completedAt)` is published in the transaction and delivered after commit. `buyerName` was added for the seller's message.<br><br>**Response (G2):** US-030's receipt view, re-read after commit, rather than the order detail. Its `actions` are `["RATE_SELLER"]` once completed, which also holds for `GET /receipt`. |
+| J.2 API | `POST /api/v1/orders/{orderId}/confirm-receipt` on `ReceiptController`, whose base path is now `/api/v1/orders/{orderId}` (the US-030 paths are unchanged). The body is `ConfirmReceiptRequest(@AssertTrue confirmed)`, so `false` answers 400. Metrics: `buyer.orders.confirm{result}` (`completed`, `repeat`, `already`, `dispute`, `refused`, `not_found`) and `order.auto_confirmed`. |
+| J.3 job | `OrderAutoConfirmJob` runs every `valuex.order.job.auto-confirm-interval-ms` (900000), in batches of `batch-size` (100). It calls `OrderAutoConfirmService`: reminders first, then confirmations.<br><br>**Reading due orders:** `OrderConfirmDueQueryRepository` reads pages without locks in `(confirm_by, id)` order, so an order on hold never blocks later ones. Each order then gets its own transaction, which takes the row with `FOR UPDATE SKIP LOCKED` and checks again that it is still due.<br><br>**Auto-confirmation:** moves with actor system and note `auto` (`auto, no photos` from `BUYER_PROOF_PENDING`).<br><br>**Reminder (G4):** built. Orders whose `confirm_by` is within 48 hours and not yet reminded are marked `confirm_reminded_at` and get `ReceiptReminderDueEvent`, with whole hours left rounded up and at least 1. Orders whose escrow is on hold are neither reminded nor confirmed. One failed order is logged and the run goes on. |
+| 0.5 notifications | `OrderConfirmationNotificationListener` sends, after commit:<br>• `ORDER_CONFIRMED` to the seller: "Item received / {buyer} confirmed receipt of {orderNumber}", params `buyer` and `orderNumber`, deep link `/seller/orders` (G5);<br>• `ORDER_AUTO_CONFIRMED` to both: "Order completed / Payment auto-released due to no response", param `code`; the buyer's opens `/orders/{id}/receipt`, the seller's `/seller/orders` (G6);<br>• `RECEIPT_CONFIRM_REMINDER` to the buyer: "Confirm your item / {hours} hours left to confirm or report a problem", deep link `/orders/{id}/receipt`.<br><br>Dedupe keys are per order (and per party for the auto message). `PushPolicy` puts all three on `orders` at normal priority, and `PushCopy` has English and Hindi. |
+| J.5 mobile | **`ConfirmReceiptDialog`:** two steps (G10). Step 1 is "Confirm item received in good condition?" with **Cancel** / **Yes, continue**. Step 2 is "This can't be undone", with the `WARNING_CANNOT_UNDO` text, the escrow or Pay at Pickup note, **Back** / **Confirm**, and a spinner while sending.<br><br>**Idempotency key:** `ReceiptController.beginConfirm` makes one key per attempt and keeps it only after a network failure, so a retry repeats the same request. `ApiClient.post` gained `headers` for it.<br><br>**After confirming:** `ReceiptCompletedCard` shows "Thanks! The seller will be paid" (Pay at Pickup: "Thanks! The order is complete") right after confirming, otherwise "Delivery confirmed". Under it is **Rate the seller**, which says "coming soon" (G7).<br><br>**Error texts:** `ERROR_ALREADY_CONFIRMED` says "Item already confirmed" and reloads; `ERROR_DISPUTE_PENDING` shows the story text.<br><br>**Notifications:** the three new types have English and Hindi text; `ORDER_` and `RECEIPT_` were already Orders-tab prefixes.<br><br>**Not built:** the order detail entry point (US-023). |
+
+**Hand-offs:**
+- **US-024:** `EscrowReleaseService` listens to `OrderCompletedEvent`. Until it is built, a completed order's escrow stays `ESCROW_HELD`, although the texts already say the payment is released (G6).
+- **US-023:** the seller's view of the buyer's frozen photos (G9), and the order detail's confirm entry point. **Closed by US-023 (2026-12-01, Sprint 5 LLD H.3).**
+- **Sprint 8:** ratings (`RATE_SELLER`), and refusing quality disputes on `COMPLETED` orders.
+- **Sprint 11:** support cases for damage noticed after confirming.
 
 ---
 
@@ -2088,21 +2151,21 @@ Coverage target above 90% for new and changed code in each story (CLAUDE.md rule
 | G5 | Packed weight and size limits (C.4.1). | 0.05 to 30 kg, each side 1 to 150 cm; larger items self-pickup only. Confirm against the Shiprocket plan's courier limits. |
 | G6 | US-122 open item 5: pickup address and consent; buyer data to the courier. | Pickup address chosen at scheduling from saved addresses (listing address preselected); seller consent once per address; buyer consent through delivery terms `DELIVERY-2`; the platform's operations e-mail instead of the seller's for pickup locations. Confirm, and legal review of the consent texts. |
 | G7 | US-122 open item 6: Shiprocket account owner, plan, sandbox or test account, pickup-location limits, webhook availability on the plan, API rate limits. | Owner to provide. The design works with polling alone if webhooks are not on the plan; the `mock` adapter covers development. **Blocks only the production switch**, not the build. |
-| G8 | Pickup and delivery time slots: Shiprocket appears to take a date only. | **Decided for pickup (2026-11-29, US-027 G3):** three slots (10–13, 13–16, 16–19), no capacity, closed 2 hours before the start (E.8). Delivery slots (US-032) still open. |
+| G8 | Pickup and delivery time slots: Shiprocket appears to take a date only. | **Decided for pickup (2026-11-29, US-027 G3):** three slots (10–13, 13–16, 16–19), no capacity, closed 2 hours before the start (E.8). **Decided for delivery (2026-12-01, US-032 G8):** the same three slots, sent to the courier as a preference in the comments, no capacity (H.9). |
 | G9 | Shipping label: many couriers need a printed label; C2C sellers may have no printer. Also "delivery proof (photo/signature) required" (US-092). | Show "Download label" when available and ask Shiprocket whether couriers can bring labels for this account; store the partner's proof of delivery when the API offers it. Decide after G7. |
 | G10 | US-028's pickup photo, seller signature and 30-minute grace; courier agent phone. | **Decided (2026-11-29, US-028 G3):** not built; the seller's packing photos and the courier's pickup scan are the evidence (F.5). |
-| G11 | Refund amounts for RTO and lost shipments (H.5). | Lost: full total. RTO: item amount, and shipping too unless a failed attempt was the buyer's fault. Confirm. |
+| G11 | Refund amounts for RTO and lost shipments (H.5). | **Decided (2026-12-01, US-032 G4):** lost: everything held; RTO: everything held except the shipping when a failed attempt was the buyer's fault, the kept shipping booked as a `FEE` ledger row (H.9). |
 | G12 | Cancelling a shipment (seller rejects after booking, buyer cancels, pickup failed for good): no `CANCELLED` shipment state among the story's 18. | Add `CANCELLED` and the partner cancel call in Sprint 7 (US-058, US-059); until then support handles these cases manually. Confirm. |
 | G13 | US-060 (logistics partner app) and US-034 (reverse logistics) were re-scoped into US-122 in 0.3. | US-060 not needed with Shiprocket couriers (drop or park); US-034 uses the partner's return order API in Sprint 7. Confirm. |
 | G14 | Support escalations (`SupportEscalationPort`): the support module is Sprint 11. | **Decided (2026-11-29, US-027):** the Sprint 6 adapter writes an alert log line and counts `support.escalation{reason}`; no admin notification (there is no admin inbox). Replaced by tickets in Sprint 11. Built in US-027 (E.8). |
 | G15 | Listing after RTO: the item is back with the seller but the listing is `SOLD`. | Keep it `SOLD`; a "relist after return" action belongs with US-125 or Sprint 7. Decide. |
 | G16 | Evidence photos: retention period, and an automatic check that the packed item matches the listing. | 2 years after completion; no automatic check in Sprint 6 (candidate AI story). Confirm retention with legal. |
 | G17 | Business days for payout dates: holidays. | Monday to Friday only; a holiday calendar later. Confirm. |
-| G18 | US-032 is marked backend only, but its Flutter notes describe a reschedule screen. | Build the screen in US-032 (H.7). Confirm, or move it to US-029. |
+| G18 | US-032 is marked backend only, but its Flutter notes describe a reschedule screen. | **Decided (2026-12-01):** built in US-032 (H.7, H.9). |
 | G19 | Shiprocket details not verifiable from public pages (request fields, status ids, NDR, pickup reschedule, cancel, tracking URL, volumetric divisor). | First task of US-122: read the API reference in a browser or obtain the Postman collection, correct C.2 and C.7.1, and record samples for the contract tests. |
 | G20 | Disputes are Sprint 8; US-030 and US-031 refer to disputing before confirming. | "Report a problem" opens support in Sprint 6; Sprint 8 replaces it with the dispute flow. Confirm. |
 | G21 | Self-pickup hand-over and auto-confirmation (S10, Part A open item 2). | "Mark as handed over" by the seller, or the buyer's confirmation, completes the hand-over; auto-confirm after 7 days. Confirm. |
-| G22 | Automatic re-attempt when the buyer does not answer an NDR within 24 hours (H.3). | Re-attempt next working day (the courier's usual behaviour). Confirm, or return at once. |
+| G22 | Automatic re-attempt when the buyer does not answer an NDR within 24 hours (H.3). | **Decided (2026-12-01, US-032 G9):** re-attempt the next working day (`NdrTimeoutJob`, H.9). |
 | G23 | Dependencies not built yet: US-021 (order creation, which must also create the shipment), US-091 (escrow), US-025, US-072. | Parts B to J can be built and tested with test-inserted orders and the mock adapter; Parts K and L need US-091, US-025 and US-072 first. |
 
 ## M.5 Documents to update when each story is built
