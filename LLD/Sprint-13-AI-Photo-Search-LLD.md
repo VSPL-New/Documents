@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 13: AI Photo Search (Premium Feature)
 
-**Document Version:** 0.2 (product owner answers applied 2026-12-03; Figma Make designs reviewed; nothing implemented)
+**Document Version:** 0.3 (all proposed decisions and open items agreed by the product owner 2026-12-03; nothing implemented)
 **Product:** ValueX (user-facing name JustQlic)
 **Sprint:** Sprint 13 - AI Photo Search (Premium Feature)
 **Stories Covered:** US-039 (Photo-Based Search), US-040 (Visual Search Results Ranking), US-041 (Search Refinement with Filters)
@@ -11,6 +11,7 @@
 
 | Version | Date | Change |
 |---|---|---|
+| 0.3 | Dec 2026 | Product owner agreed to all proposals (2026-12-03): decisions D1 to D15; build against a development stub for the Sprint 12 entitlement (D13); mobile in scope for US-039 and US-040 (D12); mobile work on the new Figma frames waits for Design review, while backend and valuex-ai proceed (O8). |
 | 0.2 | Dec 2026 | Missing frames built in Figma (O8). Product owner answers: latency targets accepted (D10, O1), evaluation set agreed (O2), cost control left to the Admin UI (new settings `PHOTO_UNLIMITED_DAILY_CAP`, D15). Figma Make designs reviewed (O3): the entry is a full landing screen, not a sheet (A.8); the results screen has four sort chips, so photo results get a `sort` parameter (D9 changed, C.4, B.5); design gaps listed in 9.2 (O8). |
 | 0.1 | Dec 2026 | First draft of all three stories. Based on the 2026-10-25 category taxonomy update (Vision AI plus OpenSearch, no embeddings, no pgvector), `ValueX-Photo-Search-Design.md` (only the parts the update keeps), and the built Sprint 3 search. Proposed decisions D1 to D13 (section 9) await the product owner. |
 
@@ -504,7 +505,7 @@ sequenceDiagram
 - **Prompt injection:** text in a photo cannot change the rules (fixed system prompt), and the answer is only trusted after the schema and taxonomy checks.
 - **Abuse:** burst limit, daily quota, and `ERROR_INAPPROPRIATE_IMAGE` stays charged.
 - **No PII in the chips or the index query**, and the filters and place hints are not logged.
-- **Targets (proposed, D10):** the story says results in under 2 seconds. A Vision call alone is usually 1 to 3 seconds, so the target is stated in two parts: **p95 under 4 seconds from upload to first page** end to end (Vision p95 under 3 s with the small model, relaxation and OpenSearch under 400 ms, cards under 150 ms) and **p95 under 800 ms for chip edits, filters and paging** (no Vision). The 2-second figure of the story is met for those repeat actions. The product owner decides whether to accept this (O1).
+- **Targets (agreed, D10):** the story says results in under 2 seconds. A Vision call alone is usually 1 to 3 seconds, so the target is stated in two parts: **p95 under 4 seconds from upload to first page** end to end (Vision p95 under 3 s with the small model, relaxation and OpenSearch under 400 ms, cards under 150 ms) and **p95 under 800 ms for chip edits, filters and paging** (no Vision). The 2-second figure of the story is met for those repeat actions. The product owner decides whether to accept this (O1).
 - **Metrics:** `photo.search.requests.total{result}`, `photo.search.vision.latency`, `photo.search.total.latency`, `photo.search.relaxation.level` (distribution), `photo.search.results.count`, `photo.search.no_results.total`, `photo.search.quota.exhausted.total{plan}`, `photo.search.rejected.total{reason}`. Alerts: Vision error rate, breaker open, p95 over target, no-result rate spike.
 
 ## A.11 Testing Strategy
@@ -743,9 +744,9 @@ This LLD (an "As built" section per part), `Documents/Manual Testing Guides/US-0
 
 # 9. Decisions, Conflicts and Open Items
 
-## 9.1 Proposed decisions (recommendation in bold; the product owner confirms or changes)
+## 9.1 Decisions (all agreed by the product owner on 2026-12-03; the agreed choice is in bold)
 
-| # | Topic | Conflict or gap found | Proposal |
+| # | Topic | Conflict or gap found | Agreed decision |
 |---|---|---|---|
 | D1 | Free users and photo search | US-039 says a non-premium user "sees the paywall"; US-079 and HLD 5.5 give the free Basic plan **3 photo searches a day**. | **Follow US-079 and the HLD:** Basic gets its plan limit (3); the paywall appears when the limit is reached or when the plan's limit is 0. One data value (the plan's daily limit) covers both readings, so Admin can switch Basic to 0 without a release. |
 | D2 | "Similarity %" | The story says similarity from an AI model; the taxonomy update says no embeddings. | **The percentage is a metadata match score** (B.4), named "match" in the app, never "similarity". Calibrate on a labelled set later (O2). |
@@ -761,7 +762,7 @@ This LLD (an "As built" section per part), `Documents/Manual Testing Guides/US-0
 | D10 | "Under 2 seconds" | A Vision call is the slowest part. | **Two targets** (A.10): p95 under 4 s for a new photo, p95 under 800 ms for chip edits, filters and paging. |
 | D11 | Attributes from the photo | Taxonomy has 152 searchable, filterable, AI-extractable attributes; one prompt cannot carry them all and stay fast. | **Four visible attributes** (brand, model, colour, material) from the one Vision call; the category's other facets (storage, size, and so on) are offered as facets in the filter sheet. |
 | D12 | Mobile scope | Sprint plan lists US-039 as backend and AI and US-040 as backend and AI, but the camera, preview, results and badge are mobile screens. US-041 already lists mobile. | **Add mobile to US-039 and US-040** (screens in US-039, badge in US-040) and re-estimate (13 SP for US-039 is likely too low with the app). |
-| D13 | Sprint 12 not designed | No LLD exists for US-096, US-079, US-038, US-042; photo search cannot run without the entitlement. | Photo search needs only `PhotoSearchEntitlementPort` (A.5.2). Sprint 12's LLD must provide it and the paywall route. A development stub allows building in parallel. |
+| D13 | Sprint 12 not designed | No LLD exists for US-096, US-079, US-038, US-042; photo search cannot run without the entitlement. | Photo search needs only `PhotoSearchEntitlementPort` (A.5.2). Sprint 12's LLD must provide it and the paywall route. A development stub allows building in parallel. **Agreed 2026-12-03:** proceed with the stub; real premium gating waits for Sprint 12. |
 
 ## 9.2 Open items
 
@@ -774,7 +775,7 @@ This LLD (an "As built" section per part), `Documents/Manual Testing Guides/US-0
 | O5 | Cost per photo search (Vision call) against the plan prices (Smart 49, Vision 149 a month, Vision unlimited): a monthly cost cap or fair-use limit on "unlimited" may be needed. | **Closed:** Admin-configurable (D15) |
 | O6 | The migration number and the `DiscoverySetting` additions are provisional until the branch is cut. | Accepted |
 | O7 | A later option: a second, category-specific attribute call (for example storage and size) when the category confidence is high, if the four attributes prove too few. | Accepted (later) |
-| O8 | Frames missing from the Figma Make design. **Built 2026-12-03** in a new Figma file, [JustQlic - AI Photo Search (missing frames)](https://www.figma.com/design/DJbszephpVq1w20kSvqa7L), in the style of the two reference screens (Outfit and DM Sans, purple gradient, light results screen): 03 Preview (Retake, Use photo), 04 Uploading with progress and Cancel, 05 Analysing, 06 Results with the editable "What we saw" chips, weak-chip "?" and the multiple-items banner, 07 Edit category sheet, 08 Edit attribute sheet, 09 Filters sheet, 10 No items match filters, 11 No similar items found, 12 No close matches with Partial match badges and the low-match banner, 13 Paywall (daily limit), 14 Paywall (expired), 15 Image unclear, 16 Photo search unavailable, 17 Image too large, 18 Camera permission denied, 19 Inappropriate image. Frames use placeholder images and are for review; the Hindi layouts and the invalid-file error are not drawn. The low-match banner reads "Results have a low match" (the story text says "similarity", D14). Design to review. | Design |
+| O8 | Frames missing from the Figma Make design. **Built 2026-12-03** in a new Figma file, [JustQlic - AI Photo Search (missing frames)](https://www.figma.com/design/DJbszephpVq1w20kSvqa7L), in the style of the two reference screens (Outfit and DM Sans, purple gradient, light results screen): 03 Preview (Retake, Use photo), 04 Uploading with progress and Cancel, 05 Analysing, 06 Results with the editable "What we saw" chips, weak-chip "?" and the multiple-items banner, 07 Edit category sheet, 08 Edit attribute sheet, 09 Filters sheet, 10 No items match filters, 11 No similar items found, 12 No close matches with Partial match badges and the low-match banner, 13 Paywall (daily limit), 14 Paywall (expired), 15 Image unclear, 16 Photo search unavailable, 17 Image too large, 18 Camera permission denied, 19 Inappropriate image. Frames use placeholder images and are for review; the Hindi layouts and the invalid-file error are not drawn. The low-match banner reads "Results have a low match" (the story text says "similarity", D14). Design to review. **Agreed 2026-12-03:** mobile work on these frames waits for that review; backend and valuex-ai work does not. | Design review pending |
 
 ## 9.3 Story acceptance tally (planning check)
 
