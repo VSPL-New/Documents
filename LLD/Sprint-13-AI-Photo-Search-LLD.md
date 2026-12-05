@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 13: AI Photo Search (Premium Feature)
 
-**Document Version:** 0.3 (all proposed decisions and open items agreed by the product owner 2026-12-03; nothing implemented)
+**Document Version:** 0.7 (all proposed decisions and open items agreed by the product owner 2026-12-03; backend of US-039, US-040 and US-041 built, see A.12, B.11 and C.11; mobile photo search flow built, see C.12)
 **Product:** ValueX (user-facing name JustQlic)
 **Sprint:** Sprint 13 - AI Photo Search (Premium Feature)
 **Stories Covered:** US-039 (Photo-Based Search), US-040 (Visual Search Results Ranking), US-041 (Search Refinement with Filters)
@@ -11,6 +11,10 @@
 
 | Version | Date | Change |
 |---|---|---|
+| 0.7 | Dec 2026 | Mobile photo search flow (A.8, B.7) built in valuex-mobile; as built in C.12. |
+| 0.6 | Dec 2026 | US-041 built in valuex-backend, with the new quota endpoint; as built and the 2026-12-04 decisions in C.11. |
+| 0.5 | Dec 2026 | US-040 built in valuex-backend; B.4 to B.6 clarified as agreed in the plan (G1 to G4, G6); as built in B.11. |
+| 0.4 | Dec 2026 | US-039 built in valuex-backend and valuex-ai; deviations in A.12. |
 | 0.3 | Dec 2026 | Product owner agreed to all proposals (2026-12-03): decisions D1 to D15; build against a development stub for the Sprint 12 entitlement (D13); mobile in scope for US-039 and US-040 (D12); mobile work on the new Figma frames waits for Design review, while backend and valuex-ai proceed (O8). |
 | 0.2 | Dec 2026 | Missing frames built in Figma (O8). Product owner answers: latency targets accepted (D10, O1), evaluation set agreed (O2), cost control left to the Admin UI (new settings `PHOTO_UNLIMITED_DAILY_CAP`, D15). Figma Make designs reviewed (O3): the entry is a full landing screen, not a sheet (A.8); the results screen has four sort chips, so photo results get a `sort` parameter (D9 changed, C.4, B.5); design gaps listed in 9.2 (O8). |
 | 0.1 | Dec 2026 | First draft of all three stories. Based on the 2026-10-25 category taxonomy update (Vision AI plus OpenSearch, no embeddings, no pgvector), `ValueX-Photo-Search-Design.md` (only the parts the update keeps), and the built Sprint 3 search. Proposed decisions D1 to D13 (section 9) await the product owner. |
@@ -474,7 +478,7 @@ sequenceDiagram
 | State | Riverpod `PhotoSearchController` (`AsyncNotifier`): `idle`, `uploading(progress)`, `analysing`, `results(session, page, filters)`, `error(code)`. A newer request invalidates an older one's answer, as in Sprint 3 B.8. `PhotoSearchRepository` (Dio, multipart) returns typed models; no raw maps leave the data layer. |
 | Local storage | Nothing about the photo is saved. The picked temp file is deleted after the upload completes or is cancelled (`finally`). The last search id is kept in memory only. |
 | Accessibility and i18n | English and Hindi ARB entries for every string; match percent is read as "91 percent match"; chips are buttons with a remove action named "Remove Brand Apple"; 48 dp targets; tested at 200% text; the new screens join `all_screens_accessibility_test.dart` and `screen_headings_test.dart`. |
-| Design | Figma frames for the photo flow are not provided (section 9, O3). Until they are, the layout follows the Home card and the design system. |
+| Design | The landing and results screens follow the Figma Make design; frames 03 to 19 are in the Figma file named in section 9.2 (O8). |
 
 ## A.9 Validation Rules & Error Codes
 
@@ -516,6 +520,32 @@ sequenceDiagram
 **Integration (Testcontainers, OpenSearch and PostgreSQL):** end to end with a fake `PhotoVisionPort`: a strong category with strong attributes; weak category with alternatives; relaxation from level 0 to 4 on a fixture corpus; own listing, sold listing and disabled category never appear; property excluded; two parallel requests at limit minus one (one wins); expired session is 410; another buyer's search id is 404; OpenSearch paused is 503 with the quota released; Vision breaker open is 503 and keyword search still works; unauthenticated is 401; `ERROR_PREMIUM_REQUIRED` for a zero limit.
 **Mobile:** repository multipart payload; picker permission paths (granted, denied, permanently denied); local size and pixel checks; progress, cancel and retry; each error screen and its action; paywall hand-off; stale response ignored; Hindi at 200% text; accessibility guidelines.
 **Coverage:** above 90% on new code (project rule). Sonar and checkstyle clean before push (project rule).
+
+---
+
+## A.12 As built (valuex-backend and valuex-ai, 2026-12-03)
+
+Mobile (A.8) was not part of this build; it was built on 2026-12-04 (C.12).
+
+| # | Design said | Built | Why |
+|---|---|---|---|
+| 1 | `V57__photo_search.sql` (provisional) | `V58__photo_search.sql`; only the settings US-039 reads are seeded; extra index on `photo_search_usage.usage_date` | V57 was taken by failed delivery |
+| 2 | `AiGatewayClient.analyzeSearchPhoto`, third breaker | Separate `AiPhotoGatewayClient` and `AiPhotoGatewayConfig`; port adapter `AiPhotoVisionAdapter` | Own read timeout and request type, no change to the existing client |
+| 3 | Request parts `searchId`, `image` | Also `minSidePx`; an undecodable photo is HTTP 422 `{"code": "INVALID_IMAGE"}`; a request over 11 MB is 413 | A.6.3 needs the minimum; the backend must tell this case apart |
+| 4 | New `image_prep.py`, reuse `cascade.py` | `image_prep.py` wraps the existing decoder and checks sizes from the header; the shared tier call was extracted as `cascade.call_tier` | No change to the process-wide pixel limit; the listing cascade is tied to its own schema |
+| 5 | Nothing written to disk | The AI route parses multipart itself with a size cap; the backend sets `file-size-threshold` to the file limit | Spring and Starlette both write uploads to temp files by default |
+| 6 | Early `Content-Length` check | `PhotoUploadSizeFilter` (limit plus 64 KB), `MaxUploadSizeExceededException` mapping, new `PayloadTooLargeException` (413) and `GoneException` (410) | |
+| 7 | Port listed under both `search` and `plans` | `com.valuex.plans.application.port`; default bean allows nobody (`ERROR_PREMIUM_REQUIRED`); stub by `valuex.search.photo.entitlement-stub`, refused under `prod` | Sprint 12 replaces `PhotoSearchEntitlementConfig` |
+| 8 | Expired plan with limit 0 not stated | `ERROR_SUBSCRIPTION_EXPIRED` | Plan G13 |
+| 9 | Planner query shape not stated | `PhotoListingQuery` and `ListingSearchPort.searchByPhoto`; attribute boosts are `constant_score` so that they add to the score; normal search queries are unchanged | A nested filter alone scores nothing |
+| 10 | At most 6 queries; the last level's hits | At most two attribute-drop queries (the second drops all); a later level that finds nothing does not discard earlier hits; time budget `valuex.search.photo.planner-budget-millis` (3000) | Four attributes would need 8 queries; "the deadline of 8.3" gave no number |
+| 11 | `PhotoSearchSession` entity | Record with a JDBC repository; the id is the search id sent to the AI service | |
+| 12 | Advisory with recovery actions | `advisory` carries code and message only; recovery actions are the app's | A.4 defines no action list |
+| 13 | `ai.photo_search` block | Optional: without it the AI endpoint answers `result: null` | A deployment without the block keeps starting |
+
+Text corrections: the entitlement port is described in A.5.2 (there is no section 4.1); "level 5" in A.4.3 means level 4 of A.5.4; the Figma frames of A.8 exist (O8).
+
+Open after this build: mobile (A.8); `match`, labels, the 60% line and the result cache (since built, B.11); filters, sort and facets (US-041); the latency targets of A.10 are not yet measured; O4 (provider data terms and privacy text).
 
 ---
 
@@ -565,24 +595,28 @@ confidence    = 0.5 + 0.5 x topCategoryConfidence                         (a USE
 percent       = round(100 x base x confidence)                            integer 0 to 100
 ```
 
+**The reference for the category (agreed, US-040 plan G1).** The category chip leads. A category the buyer chose (L1, L2 or L3) counts with confidence 1.0, any listing inside it has `categoryMatch` 1.00, and the model's candidates are ignored; outside a chosen L3 the same L2 gives 0.60 and the same L1 0.30, and outside a chosen L2 the same L1 gives 0.30. If the buyer removed the category, `base = attributeMatch` and the confidence factor is 1.0. If the model's category was too weak to become a chip, listings are scored against its top candidate, so the doubt shows as a low percentage. With neither a category to compare nor attributes, `base` is 0.
+
+**Matching a value (G4).** `m = 1` when any listing value for the key equals the chip's option code, or equals its text ignoring case and extra spaces. A model is not matched in part ("iPhone 14" and "iPhone 14 Pro" differ).
+
 Labels: `BEST_MATCH` at or above `PHOTO_BEST_MATCH_PERCENT` (85), `GOOD_MATCH` at or above `PHOTO_MIN_MATCH_PERCENT` (60), `PARTIAL_MATCH` below it. Examples: an Apple iPhone 14 (blue) listing for a photo read as Smartphones 0.93, brand Apple 0.96, model iPhone 14 0.78, colour Blue 0.91 scores `0.7 x 1 + 0.3 x 1 = 1.0`, confidence `0.965`, **97%**; a Samsung phone in the same category scores category 1.0, attributes `(0.96x0 + 0.78x0.4 + 0.91x0)/2.65 = 0.12`, base `0.74`, **71%**; a feature phone (sibling L3 under the same L2, other brand) scores category 0.6, attributes 0.12, base `0.7 x 0.6 + 0.3 x 0.12 = 0.46`, **44%**, below the 60% line. The score says how well the listing fits what the photo showed; it is not a probability and the app never says "similarity" (D2). Weights and thresholds are tuned with the labelled evaluation set when it exists (O2); golden-order tests lock the behaviour, not the numbers.
 
 **Relaxation cap.** A hit found at relaxation level 2 or more keeps its percent but can never be labelled `BEST_MATCH`; the label is capped at `GOOD_MATCH`. This stops a broad category fallback from looking like an exact find.
 
 ## B.5 Ordering, Threshold, Cap and Cache
 
-1. The planner (A.5.4) returns up to `PHOTO_CANDIDATE_POOL` hits with their OpenSearch scores (the Sprint 3 B.5 marketplace ranking, so plan tier, place, rating and recency are already in it).
+1. The planner (A.5.4) returns the live hits of every level it ran, each listing once with the first level that found it (agreed, G2), up to `PHOTO_CANDIDATE_POOL` per level, with their OpenSearch scores (the Sprint 3 B.5 marketplace ranking, so plan tier, place, rating and recency are already in it).
 2. Score every hit (B.4). Keep hits with `percent >= PHOTO_MIN_MATCH_PERCENT`. If none are left, keep the best ones found (up to `PHOTO_MAX_RESULTS`), label them `PARTIAL_MATCH`, and set `advisory NO_HIGH_MATCHES` ("No close matches found. Showing similar categories").
-3. Sort. The default `MATCH` order is `percent` descending, then by the OpenSearch score descending (the paid or local boost can only reorder equals), then `publishedAt` descending, then `listingId`. Another `sort` (C.4) only reorders this same list, after the threshold, partial and cap rules above, so it never reveals results below the line; the tie-break for every sort is the `MATCH` order.
+3. Sort. The default `MATCH` order is `percent` descending, then the stricter level first (scores of different queries cannot be compared), then by the OpenSearch score descending (the paid or local boost can only reorder equals), then `publishedAt` descending, then `listingId`. Another `sort` (C.4) only reorders this same list, after the threshold, partial and cap rules above, so it never reveals results below the line; the tie-break for every sort is the `MATCH` order.
 4. Trim to `PHOTO_MAX_RESULTS` (50).
-5. Cache the ordered `(listingId, percent, label)` list in Redis under `photosearch:result:{sessionId}:{chipsVersion}:{filterHash}` for `PHOTO_RESULT_CACHE_MINUTES`. Paging slices this list; each page goes through the eligibility recheck, the card assembly and the saved flags. A cache miss, or Redis being down, only recomputes the query. A chip edit changes `chipsVersion` and a filter change changes `filterHash`, so a stale list is never served for different inputs.
+5. Cache the ordered `(listingId, percent, label)` list, with the relaxation level, the advisory code and the ranking warnings, in Redis under `photosearch:result:{sessionId}:{chipsVersion}:{requestHash}` for `PHOTO_RESULT_CACHE_MINUTES`. `requestHash` covers the near-place hint (never stored in clear) and later the filters and sort (G3). Paging slices this list and reads the documents of the page by id under the conditions of the search; each page goes through the eligibility recheck, the card assembly and the saved flags. A cache miss, or Redis being down, only recomputes the query. A chip edit changes `chipsVersion` and a filter change changes `filterHash`, so a stale list is never served for different inputs.
 6. `totalItems` is the length of the list; `hasNext` follows from it. There is no deep paging, so the Sprint 3 window rules do not apply.
 
 An item whose percent is below the threshold never appears next to items above it: either all shown results are at or above the threshold, or all are labelled partial (D3).
 
 ## B.6 API Contract
 
-No new endpoint. `items[].match` is `{ "percent": 91, "label": "BEST_MATCH" }`; `advisory` is `{ "code": "NO_HIGH_MATCHES", "message": "..." }` or the NO_RESULTS codes; `warnings` may hold `WARNING_LOW_CONFIDENCE`. The Part A responses are otherwise unchanged. Scores are returned as whole numbers; no raw OpenSearch score is exposed.
+No new endpoint. `items[].match` is `{ "percent": 91, "label": "BEST_MATCH" }`, a field of the shared listing card that is left out of keyword search (G6); `advisory` is `{ "code": "NO_HIGH_MATCHES", "message": "..." }` or the NO_RESULTS codes; `warnings` may hold `WARNING_LOW_CONFIDENCE`. The Part A responses are otherwise unchanged. Scores are returned as whole numbers; no raw OpenSearch score is exposed.
 
 ## B.7 Mobile Design
 
@@ -606,6 +640,21 @@ The score runs in memory over at most 200 documents (well under a millisecond ea
 **Integration:** golden-order test on a fixed corpus (exact brand and colour first, same category and other brand next, sibling L3 below, all in the right band); 50 cap; paging stability while a listing is sold; Redis down still answers.
 **Relevance (offline, O2):** the labelled evaluation set measures Precision@5 and NDCG@10 and is the gate for tuning the weights and the 60% line.
 **Mobile:** badge text and semantics, partial label, advisory banners, list order kept, Hindi at 200% text.
+
+## B.11 As built (valuex-backend, 2026-12-03)
+
+Migration `V59__photo_match_settings.sql` seeds the five settings. valuex-ai is unchanged. The mobile badge, partial label, banners and tap-to-details were built on 2026-12-04 (C.12).
+
+| # | Design said | Built | Why |
+|---|---|---|---|
+| 1 | `PhotoMatchScorer` is a function of document, chips and level | `PhotoMatchTargets` first decides what to score against; `PhotoMatchScorer` is the pure function; `PhotoResultRanker` applies B.5 | The buyer's L1 or L2 choice needs the taxonomy |
+| 2 | Planner returns one level's hits | `PhotoQueryPlanner.Plan` holds `Found(hit, level)` of all levels; `relaxation.level` is the loosest level that added listings, 0 when nothing was found | G2 |
+| 3 | Cache in the service | Port `PhotoResultCache` with `RedisPhotoResultCache` (JSON text; any failure is a miss) | |
+| 4 | No port change | `ListingSearchPort.findByPhotoIds` | Pages of a cached ranking need their documents (G3) |
+| 5 | Metrics of B.9 | Also `photo.search.result.cache{result=hit,miss}` | |
+| 6 | Percentages rounded | Half up after fixing to 6 decimals, so that 96.4999999999 is 96.5 and shows 97 | |
+
+Observation for tuning (O2): B.4 takes the cases of `categoryMatch` in order, so a listing in a second candidate whose confidence is under three quarters of the top one scores less (`0.8 x altConf / topConf`) than a listing in an unnamed sibling under the same L2 (0.60). Built as written.
 
 ---
 
@@ -705,6 +754,44 @@ Filter keys come from allow-lists and the category profile, as in Sprint 3 B.10;
 **Unit:** validator tests for `sellerRatingMin` (each allowed value, 0.9, 5.5, text, unrated seller excluded); planner tests that every level carries the filters; filter hash stability (order of repeated parameters does not matter); facet-without-category refusal.
 **Integration:** price, condition, place, rating and facet filters each narrow the results and keep the percent order; filters that empty the result give `NO_RESULTS_WITH_FILTERS` while the same search without them has results; a search that is empty with or without filters gives `NO_RESULTS_FOUND`; the normal search with `sellerRatingMin`; cache hit and miss; an expired or foreign session is refused.
 **Mobile:** filter sheet validation, apply and clear, active chips, empty-state actions, stale response ignored, Hindi at 200% text, accessibility guidelines.
+
+## C.11 As built (valuex-backend, 2026-12-04)
+
+No migration. valuex-ai is unchanged.
+
+Product owner decisions of 2026-12-04: all photo search mobile work (A.8, B.7, C.7) is built now from the Figma frames, which replaces the O8 hold for Design review; the seller rating API is built as designed although no seller has a rating yet, and the app shows the rating controls only when a returned listing has a rating.
+
+| # | Design said | Built | Why |
+|---|---|---|---|
+| 1 | Filters validated by `SearchRequestValidator` | The shared checks moved to `SearchFilterRules`, used by `SearchRequestValidator` and `PhotoRefinementValidator` | One implementation, smaller classes |
+| 2 | Count query without filters (A.5.4) | `PhotoQueryPlanner.findsWithoutFilters` runs the unfiltered levels from loosest to strictest and stops at the first live listing, within the planner budget | One query cannot cover both the category levels and the text level |
+| 3 | Facets over the current filtered pool | The Sprint 3 aggregation over the resolved L3 under the buyer's filters (`PhotoFacetService`) | Counts describe the category and can exceed the number of results |
+| 4 | A facet wins over a chip | The overridden chip is neither searched nor scored for that request | Scoring against the old value would make every result partial |
+| 5 | `facet` on `POST` | Refused with `ERROR_INVALID_FILTERS` before quota is reserved | The category is unknown until Vision has run |
+| 6 | Filter parameters on `GET` and `POST` | Also on `PUT .../chips` | A chip edit would otherwise drop the active filters |
+| 7 | 60% still enforced | If only weaker listings survive the filters, they come as partial matches with `NO_HIGH_MATCHES` (D3) | Part B applies unchanged |
+| 8 | No quota read | New `GET /api/v1/search/photo/quota`: `{limit, remainingToday, status}`; `limit` and `remainingToday` are null for an unlimited plan; nothing is counted; `ACCOUNT_NOT_ACTIVE` for an inactive account | The landing and preview screens show what is left before a search |
+| 9 | `filterHash` of filters, sort and `chipsVersion` | The cache key's `requestHash` covers near-place, filters and sort; `chipsVersion` is a separate part of the key; facets are cached with the ranking | |
+
+A shared example of a filtered response is `src/test/resources/fixtures/photo_search_filtered_response.json`. Saved searches do not carry `sellerRatingMin`.
+
+## C.12 As built (valuex-mobile photo search flow, 2026-12-04)
+
+The mobile part of US-039 (A.8) and US-040 (B.7) is built in `lib/features/photo_search`. The filter sheet, sort chips and facets of US-041 (C.7) are **not built** yet: they follow in a second mobile pull request.
+
+| # | Design said | Built | Why |
+|---|---|---|---|
+| 1 | `PhotoSearchLandingScreen`, `PhotoPreviewScreen`, `PhotoSearchResultsScreen` | One route `/photo-search`; the stages are views of one screen; `/premium-plans` is the paywall placeholder | The photo and search id stay in memory in one place, and Back steps through the stages |
+| 2 | `AsyncNotifier` with `idle` to `error` | `Notifier` with a sealed state: landing, preview, sending, results, failed, permission denied | |
+| 3 | Delete the picked temp file after the upload | Deleted as soon as its bytes are read | Nothing stays on the phone, even if the buyer never uploads |
+| 4 | Result rows with the match badge on the left (frame 06) | The shared `ListingCard` grid, two to a row, with `MatchBadge` on the photo | B.7 asks for the shared card; the grid was extracted so keyword search uses the same one |
+| 5 | Paywall with plan names and prices (frames 13, 14) | Message and buttons only | Plan data comes with US-038 (plan G9) |
+| 6 | Property hint | The app recognises the server's text "Property search is by text" | The advisory code is the same as any empty result; a separate code would be sturdier |
+| 7 | No results (frame 11) | Chips stay above the message | A chip edit that finds nothing can be undone |
+| 8 | Category chooser "existing category browser, goods only" | The category picker with Real Estate left out of the browse list; only a leaf can be chosen; a Real Estate leaf found by its search box is refused by the server | |
+| 9 | Multipart upload | The first in the app: a request retried after a token refresh now sends a copy of the body | |
+
+Not done: analytics events (plan G11); a run on a real device; latency measurement.
 
 ---
 
