@@ -34,6 +34,10 @@
 25. [Listing Notifications](#listing-notifications)
 26. [Plan Administration](#plan-administration)
 27. [Payment Gateway](#payment-gateway)
+28. [Observability & Supportability](#observability--supportability)
+29. [Deployment & Environments](#deployment--environments)
+30. [App Store Release](#app-store-release)
+31. [Identified Follow-ups](#identified-follow-ups-not-scheduled)
 
 ---
 
@@ -2103,10 +2107,10 @@
 - Email and SMS stay English until a language preference is stored on the server
 
 **Deferred (follow-up stories):**
-- Web language support (the web stack and translation file format are not chosen yet)
-- "Translate" toggle for listings and messages (needs the Item Details page and a translation provider and privacy decision)
+- Web language support, US-141 (the web stack and translation file format are not chosen yet)
+- "Translate" toggle for listings and messages, US-142 (needs the Item Details page and a translation provider and privacy decision)
 - Warning `WARNING_PARTIAL_TRANSLATION` ("Some content not available in this language"): not shown; revisit with server-provided or partly translated content
-- Server-side language preference and Hindi email/SMS
+- Server-side language preference and Hindi email/SMS, US-143
 
 **Flutter Implementation Notes:**
 - `flutter_localizations` + `intl` package with ARB files per language
@@ -4293,6 +4297,7 @@
 ---
 
 ### US-098: Data Deletion Request (Right to be Forgotten)
+> **Update (2026-12-07):** moved from Sprint 14 to Sprint 6B because both app stores require account deletion (US-138). A public web page to request deletion is also needed. It does not depend on US-097. Checks on disputes apply once disputes are built.
 **As a** user  
 **I want** to delete my account and all personal data  
 **So that** my information is removed from the platform
@@ -4503,6 +4508,7 @@
 ---
 
 ### US-102: Apple Sign-In (Optional Convenience Login)
+> **Update (2026-12-07):** moved to Sprint 6B for the App Store release (US-140).
 **As a** returning user on an Apple device  
 **I want to** sign in using my Apple ID  
 **So that** I can log in quickly with Face ID / Touch ID without entering credentials
@@ -6298,9 +6304,542 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 
 ---
 
+## Observability & Supportability
+
+> **Added (2026-12-06, scheduled 2026-12-07):** from the approved observability design, [HLD Part 8](HLD/08-Observability-Supportability.md) (source: `HLD/JustQlic_Observability_HLD_v2.2.md`). The IDs follow the design's own naming (`OBS-US-nnn`). OBS-US-002, OBS-US-003 and OBS-US-005 are in Sprint 6A, OBS-US-001 is in Sprint 10, and OBS-US-004 and OBS-US-006 are not scheduled; story points are proposals. Rules applied: the built code wins where it exists; payment gateway and escrow provider are not decided, so nothing below names one. Metric prefix is `valuex.`; the API error envelope and `ERROR_*` codes stay as built.
+
+### OBS-US-001: Support Console, Correlated User Troubleshooting
+> **Sprint 10 (13 SP, proposed).** It depends on `valuex-web` (React Admin, not started), on admin login and roles (US-053, US-054) and on the correlation work of OBS-US-002.
+
+**As a** support agent  
+**I want to** search for a customer or transaction and view a correlated, privacy-safe support snapshot  
+**So that** I can understand what the user was doing, the current business state, the latest error and the relevant replay, trace and log evidence, without unrestricted access to production observability tools
+
+**Related User Stories:**
+- OBS-US-002: correlation ids, `event_name` and structured logs this console reads
+- US-053, US-054: admin console, admin login and roles; US-083: audit trail
+- US-130: realtime presence (`rt:presence:{userId}`) that the screen-context presence extends
+- US-095, US-074: support tickets (the case id lookup), when built
+
+**Acceptance Criteria:**
+- Given an authorized `SUPPORT_L1` user or higher
+- When they search by an allowed identifier (internal `user_id`, case or ticket id, `order_id`, listing id, internal payment id, shipment id, call id, or an authorized mobile or email lookup)
+- Then the backend resolves it to the correct internal user and business context without sending raw PII to PostHog, CloudWatch, X-Ray or any metric dimension
+- And the console shows account status, platform and app version, last activity and the current or last known screen when available
+- And it shows active or recent listing, order, payment and escrow, shipment and communication state from the ValueX database (the system of record)
+- And it shows a sanitized recent timeline (timestamp, `event_name`, status or error code, related business ids) in reverse time order
+- And `SUPPORT_L2` and above also see `correlation_id`, `trace_id`, service and module, operation, latency bucket, retry count and safe provider references
+- And approved PostHog replay, CloudWatch Logs Insights and X-Ray links are offered when evidence exists and the role allows, built on the server from approved templates
+- And no OTP, password, token, Aadhaar value, card or bank credential or provider secret is ever returned to the browser
+- And every lookup and diagnostic drill-down is written to the audit store (`audit_logs`) with support user, subject user, lookup type, reason, result and a hash of the lookup value
+- And when Redis, PostHog, CloudWatch or X-Ray or a provider is unavailable, the console shows a clear degraded state (No data, Data unavailable, Access denied, Dependency unavailable) and still returns everything else
+- And the Support Console APIs are internal (`/internal/support/v1/**`, JWT and RBAC on their own security chain, not the API-key chain of `/internal/v1/**`) and server-side RBAC is the authorization; hiding in the UI is not
+- And support queries run on an isolated bounded executor and statement timeout so they cannot slow buyer or seller APIs
+- And automated tests cover RBAC, masking and redaction, audit creation, correlation and deep-link generation, and degraded-mode behaviour
+
+**Edge Cases:**
+- Unknown user, order, listing, payment or shipment id
+- Account exists but there is no current presence
+- Several recent sessions for one user
+- Payment provider not selected yet, or the payment request timed out with no provider reference
+- PostHog replay not available because the screen was masked or excluded
+- Support user lacks the L2 permission
+- Redis, CloudWatch, X-Ray or PostHog temporarily unavailable
+- Account suspended or under investigation
+- Lookup by mobile or email by a requester who is not authorized for PII lookup
+
+**Validation Rules:**
+- A reason code is required for sensitive access
+- The raw lookup value is never stored when it contains PII
+- Production support never queries staging, and the reverse
+- Read-only: no refund, payout, escrow release or suspension from this console (separate approved stories)
+- Export of diagnostic data is off
+
+**Error Scenarios (proposed codes):**
+- `ERROR_SUPPORT_ACCESS_DENIED` (403): "You do not have access to this support view"
+- `ERROR_SUPPORT_REASON_REQUIRED` (400): "A reason is required for this lookup"
+- `ERROR_SUPPORT_SUBJECT_NOT_FOUND` (404): "No matching user or transaction"
+- `ERROR_SUPPORT_PII_LOOKUP_NOT_ALLOWED` (403): "You are not allowed to search by mobile or email"
+
+**Dependencies:** user and admin authentication and RBAC; the new roles `SUPPORT_L1`, `SUPPORT_L2`, `ENGINEERING_SUPPORT`, `SUPPORT_ADMIN`; Redis presence (existing `rt:presence:*` plus the new `presence:user:{userId}` screen context); canonical correlation model and stable `event_name` (OBS-US-002); PostHog session and replay integration; CloudWatch and X-Ray; the business audit store; domain read ports for order, payment, shipment, listing and call state.
+
+**Implementation tasks by workstream:**
+- backend: support diagnostics API and snapshot contract; timeline and business-state aggregation (database, Redis, structured logs or a short-retention `support_diagnostic_event` projection); deep-link generation; support-access audit logging; presence-context API
+- backend: RBAC roles and permissions (`support:lookup`, `support:timeline:read`, `support:presence:read`, `support:business-state:read`, `support:diagnostics:read`, `support:replay-link:read`, `support:trace-link:read`, `support:log-link:read`, `support:audit:read`)
+- web (React Admin): Support Console screens A to G of HLD Part 8 §14.7
+- mobile: presence heartbeat and screen-context updates
+- tests: RBAC, redaction, audit, correlation, degraded mode; an L1 and L2 operational runbook
+
+**Definition of Done:** backend APIs implemented and documented; Support Console screen implemented; RBAC and redaction tests passing; audit events verified; PostHog, CloudWatch and X-Ray links validated in staging; presence shown when active and handled when absent; degraded states tested; runbook created; no privileged provider secret in the browser bundle.
+
+**Out of scope:** consequential support actions (refund, release, suspension); provider-specific payment or escrow work.
+
+---
+
+### OBS-US-002: Telemetry Alignment (OpenTelemetry, Canonical Logs, `valuex.` Metrics)
+> **Sprint 6A (13 SP, proposed).** Product-owner request: align the code that uses Prometheus, the Logstash encoder and Grafana-style metrics with the new observability design. It is the foundation for OBS-US-001. Client tools are OBS-US-003, Langfuse is OBS-US-004 and k6 is OBS-US-005.
+
+**As a** platform engineer and support agent  
+**I want** every backend and AI request, job and external call to carry one correlation id and to emit canonical logs, OpenTelemetry traces and `valuex.` metrics  
+**So that** an issue reported by a user can be followed from the app to the exact trace, log lines and provider call, and dashboards and alarms use one consistent contract
+
+**Current state to replace:** Micrometer with a Prometheus endpoint (`management.endpoints.web.exposure` includes `prometheus`, `management.metrics.export.prometheus`); Logstash JSON encoder (`logback-spring.xml`, `LogstashEncoder`) with the fields `service`, `env`, `thread`; `X-Correlation-Id` only echoed by `AuditInterceptor`; `metadata.requestId` a random UUID per response; metrics without a prefix; `prometheus_client` and `/metrics` in valuex-ai with its own JSON formatter; no tracing.
+
+**Related User Stories:**
+- OBS-US-001: consumer of this story's correlation, event names and logs
+- Every Sprint LLD that defines metrics (Sprint 3 to 6 and 13 LLDs): metric names there are renamed by this story
+
+**Acceptance Criteria:**
+- Given any request to `valuex-backend`
+- When it is handled
+- Then a `CorrelationFilter` reads or generates `x-correlation-id`, reads `x-journey-session-id`, `x-client-platform` and `x-client-version`, takes `trace_id` and `span_id` from the active OpenTelemetry span and `user_id` from the authenticated security context (never from a client header), fills the logging context and clears it in `finally`
+- And the response always carries `X-Correlation-Id`, and `metadata.requestId` of the success and error envelopes equals it; the envelope and `ERROR_*` codes are otherwise unchanged
+- And correlation context survives `@Async` work, executors, the scheduled jobs (each run gets its own correlation id and span), Spring application events, the search-index outbox worker and the WebSocket handlers
+- When the backend calls valuex-ai or an external provider
+- Then the W3C `traceparent` and `x-correlation-id` are propagated and one trace spans backend and AI
+- Given production or staging
+- Then logs are JSON on stdout in the canonical schema (`timestamp`, `level`, `service`, `module`, `environment`, `service_version`, `event_name`, `logger`, `message`, `trace_id`, `span_id`, `correlation_id`, `journey_session_id`, `user_id`, business ids, `provider`, `provider_reference`, `duration_ms`, `status`, `error_code`, `exception_type`); `service` is `valuex-backend` or `valuex-ai`; `module` is the business module; DEBUG and TRACE are off
+- And meaningful business and system events carry an `event_name` from constants (lowercase, dot separated)
+- And `GlobalExceptionHandler` is the single owner of the exception workflow: one classified log, one span exception, one error metric and the sanitized envelope, with no duplicate ERROR logs in lower layers
+- And metrics use Micrometer exported through OpenTelemetry, are named `valuex.<domain>.<name>` (existing names such as `cart.added`, `checkout.*`, `payment.*`, `search.latency`, `shipping.*`, `photo.search.*`, `chat.*`, `negotiation.*`, `realtime.*` and the AI `ai_listing_*` family are renamed), and use only the allowed low-cardinality tags (no user, order, listing, payment, shipment, call, trace or correlation ids; no raw URLs or messages)
+- And the Prometheus export and scrape configuration, the Logstash-specific encoder settings and the `prometheus_client` and `/metrics` mount in valuex-ai are removed once CloudWatch export is verified; `/actuator/health` stays
+- And valuex-ai uses OpenTelemetry for FastAPI and outbound calls, the canonical log schema with `contextvars` correlation, `valuex.ai.*` metrics, and a `LANGFUSE_ENABLED` switch (the adapter itself may follow)
+- And every external integration (MSG91 token verification, Shiprocket, LiveKit, FCM, Google sign-in, the AI gateway, OpenSearch) emits the standard latency, status and retry telemetry through one `IntegrationTelemetry` helper, and the payment and escrow ports emit the provider-neutral contract with no vendor name
+- And secrets, OTP values, tokens, Aadhaar values, full mobile numbers and email addresses are never logged or used as attributes; redaction tests prove it
+- And the infrastructure repository defines the collector, log groups with retention, baseline dashboards and alarms (ADOT sidecar on ECS with Fargate, in Terraform; US-134)
+- And automated tests cover correlation propagation (HTTP, async, jobs, events), canonical log fields, metric names and tag cardinality, exception workflow, and redaction
+
+**Edge Cases:**
+- A request without any observability headers; a client-supplied `user_id` header (ignored)
+- Job or event with no inbound request
+- Invalid `traceparent`
+- High-frequency endpoints (health checks) excluded from tracing and logs
+- Mixed old and new metric names during the changeover (dashboards)
+- A provider call that retries: one canonical metric per final outcome, one span per attempt
+- Log volume and cost in production (levels, sampling)
+
+**Validation Rules:**
+- No new observability vendor; no legacy X-Ray SDK
+- No high-cardinality metric tags; no PII as telemetry identity
+- Audit events stay in the audit store, not in logs
+
+**Dependencies:** US-134 (ECS with Fargate and Terraform); the existing Micrometer, Logback and Actuator setup; HLD Part 8 §7, §9, §10, §11, §12, §19, §24 and §25.
+
+**Implementation tasks by workstream:**
+- backend: `common.observability` package (`CorrelationFilter`, `LoggingContext`, `BusinessMetrics`, `TelemetryAttributes`, `IntegrationTelemetry`, `EventNames`), Logback JSON in the canonical schema, OpenTelemetry configuration, MDC propagation, metric rename, exception workflow, manual business spans
+- AI: `app/observability` (tracing, logging, metrics, redaction, Langfuse switch); remove Prometheus client
+- infra: ADOT sidecar, log groups, IAM, dashboards, alarms, secrets
+- tests and a metric-name inventory mapping old to new names
+
+**Definition of Done:** the backend and valuex-ai emit canonical logs, traces and `valuex.` metrics in staging; a client request can be followed to the trace and logs by its correlation id; Prometheus, Logstash-specific and Grafana-style configuration removed; redaction and cardinality tests pass; Checkstyle, SonarQube and coverage gates pass; HLD Part 8 and the affected LLDs updated.
+
+---
+
+### OBS-US-003: Mobile Analytics, Crash and Performance Telemetry
+> **Sprint 6A (8 SP, proposed).** Web instrumentation is OBS-US-006.
+
+**As a** product owner and support agent
+**I want** the app to report journeys, crashes and performance safely
+**So that** I can see where users drop off and why the app failed
+
+**Acceptance Criteria:**
+- Given the app runs in Dev, Staging or Prod
+- Then PostHog Cloud, Firebase Crashlytics and Firebase Performance use that environment's own project
+- And every API call carries `x-correlation-id`, `x-journey-session-id`, `x-client-platform` and `x-client-version`
+- And screen and journey events follow HLD Part 8 §8.1, identified by the internal user id only
+- And session replay masks OTP, Aadhaar, address, bank, payment and chat content
+- And the app sends presence and screen-context updates (HLD Part 8 §13)
+- And a failure of any telemetry tool never blocks or slows a user action
+
+**Edge Cases:** offline use; user logs out (identity reset); a screen added without a masking rule (masked by default)
+**Validation Rules:** no mobile number, email or other PII in events, properties or crash keys
+**Dependencies:** OBS-US-002; PostHog Cloud region and privacy approval (HLD Part 8 §29.3)
+
+---
+
+### OBS-US-004: AI Observability with Langfuse
+> **Not scheduled (3 SP, proposed).** Langfuse is disabled at launch (AWS Deployment Plan).
+
+**As a** platform engineer
+**I want** each AI model call traced with its model, cost, latency and outcome
+**So that** I can control AI quality and spend
+
+**Acceptance Criteria:**
+- Given `LANGFUSE_ENABLED` is on
+- When valuex-ai calls a model
+- Then model, prompt version, tokens, cost, latency, cascade step and outcome are recorded and linked to the request's `correlation_id`
+- And images and personal data are redacted
+- And when Langfuse is off or unavailable, AI requests still work
+
+**Dependencies:** OBS-US-002; Langfuse hosting decision (HLD Part 8 §29.3)
+
+---
+
+### OBS-US-005: k6 Performance Tests and Release Gates
+> **Sprint 6A (5 SP, proposed).**
+
+**As a** release owner
+**I want** load tests on the critical journeys before a production release
+**So that** a slow build is not released
+
+**Acceptance Criteria:**
+- Given a release candidate and a temporary scaled-up copy of Staging
+- When the k6 suite runs (sign-in, search, listing details, checkout, chat, photo search)
+- Then results are compared with the targets in HLD Part 8 and a breach blocks promotion to Prod
+- And external providers are mocked or in sandbox, so no real message, call, shipment or payment is created
+
+**Dependencies:** US-137 (Staging)
+
+---
+
+### OBS-US-006: Web and Admin Analytics
+> **Not scheduled:** waits for `valuex-web`.
+
+**As a** product owner
+**I want** web journeys and errors measured like the mobile app
+**So that** I can see where web users drop off
+
+**Acceptance Criteria:**
+- Given the web or admin app
+- Then PostHog Cloud captures page views, funnels and replay with inputs masked by default, API calls carry the correlation headers, and the admin app is kept separate from consumer analytics
+
+**Dependencies:** OBS-US-002; `valuex-web` started
+
+---
+
+## Deployment & Environments
+
+> **Added (2026-12-07), Sprint 6A. Updated (2026-12-08) to the [AWS Deployment Plan](HLD/JustQlic_AWS_Deployment_Plan_v1.0.md)**, which holds the detailed design and the open decisions (section 17 there). Decisions: region `ap-south-1`, `nonprod` and `prod` accounts, ECS with Fargate, Terraform, Amazon S3 with CloudFront. Story points are proposals.
+
+### US-134: AWS Foundation and Dev Environment
+> **Sprint 6A (13 SP, proposed).**
+
+**As a** platform engineer
+**I want** the AWS foundation and the Dev environment defined in Terraform
+**So that** every environment can be created the same way
+
+**Acceptance Criteria:**
+- Given `valuex-infra`
+- When Terraform is applied for `dev`
+- Then it creates the network, load balancer with TLS, ECS cluster with Fargate services for `valuex-backend` and `valuex-ai`, ECR, RDS PostgreSQL, ElastiCache, Amazon OpenSearch Service, S3, SES, Secrets Manager, IAM, and budget alerts in `ap-south-1`
+- And valuex-ai is reachable only from the backend
+- And no secret is stored in the repository or in plain task definitions
+- And Terraform state is remote in S3 with locking, and is applied by a GitHub Actions pipeline with approval
+- And the DNS records Terraform outputs are added by hand at Hostinger
+
+**Dependencies:** the AWS Organization and accounts (created by the product owner); `justqlic.com` DNS access at Hostinger; domain-name and shared-data-store decisions (D-01, D-10)
+
+---
+
+### US-135: Media Storage on Amazon S3 and CloudFront
+> **Sprint 6A (5 SP, proposed).** Replaces the Cloudflare R2 decision of 2026-08-31.
+
+**As a** platform engineer
+**I want** media stored in Amazon S3 and delivered through CloudFront
+**So that** storage and delivery run on AWS with the rest of the platform
+
+**Acceptance Criteria:**
+- Given the `ObjectStoragePort`
+- Then an S3 configuration replaces the Cloudflare R2 provider (adapter name, properties and defaults), using the ECS task role instead of static keys
+- And buckets are named `justqlic-{env}-*`, private and environment-isolated, with CORS and lifecycle rules
+- And existing `storage_provider = 'r2'` records are handled
+- And listing variants are delivered through CloudFront; evidence stays private with short-lived signed access
+- And uploads, variant generation and AI media reads work unchanged for the app
+- And local development keeps the S3-compatible RustFS store
+
+**Edge Cases:** expired upload authorization; existing test objects in R2 (confirm whether any must be copied)
+**Dependencies:** US-134
+
+---
+
+### US-136: Continuous Deployment to Dev, Staging and Prod
+> **Sprint 6A (8 SP, proposed).**
+
+**As a** developer
+**I want** a pipeline that deploys a tested build to each environment
+**So that** releases are repeatable and can be rolled back
+
+**Acceptance Criteria:**
+- Given a merge to `main` that passes CI
+- Then the backend and AI images are pushed to ECR and deployed to Dev
+- And the same image digest is promoted to Staging and then Prod, never rebuilt; Prod needs approval
+- And CI adds image and dependency scanning
+- And Android has `dev`, `staging` and `prod` flavors with different application ids
+- And GitHub Actions uses short-lived AWS credentials (OIDC), not stored access keys
+- And database migrations run once per deployment and a failed health check rolls the service back
+- And mobile builds per environment point to that environment's API and Firebase project
+
+**Out of scope:** Play Store and App Store release (US-139, US-140); web deployment (US-147)
+**Open:** GitHub Free cannot enforce reviewer approval on private repositories (D-05)  
+**Dependencies:** US-134
+
+---
+
+### US-137: Staging and Production Environments and Go-Live Readiness
+> **Sprint 6A (13 SP, proposed).**
+
+**As a** product owner
+**I want** Staging and Prod provisioned and checked
+**So that** the MVP can be released safely
+
+**Acceptance Criteria:**
+- Given the Terraform of US-134
+- Then Staging and Prod are created with separate data, secrets and telemetry projects
+- And Prod is single-AZ at launch with daily database backups, recovery objectives RPO 24 hours and RTO 4 hours, WAF and alarms, and a restore has been tested and timed
+- And Staging is a smaller copy of Prod that uses provider sandboxes or stubs, because mock modes are refused there
+- And every scheduled job is confirmed safe with more than one backend instance
+- And no mock, sandbox or dev-only provider or endpoint is active in Prod
+- And the MSG91 widget has send limits and country restrictions set
+- And the go-live checklist records each provider as ready or blocked
+
+**Known blockers for a live MVP:** payment gateway and escrow provider not decided; only a sandbox Aadhaar adapter is built; Shiprocket sandbox exercise and LiveKit per environment are pending
+**Open:** the estimated Prod cost is above the INR 10,000 monthly ceiling (D-03)  
+**Dependencies:** US-134, US-135, US-136
+
+---
+
+### US-149: Notification Email through Amazon SES
+> **Sprint 6A (3 SP, proposed).** Added 2026-12-08: the AWS Deployment Plan chooses SES; only a mock adapter is built.
+
+**As a** user
+**I want** notification emails to reach me
+**So that** I do not miss important events
+
+**Acceptance Criteria:**
+- Given `valuex.notification.email-provider` is `ses`
+- Then an adapter behind `EmailNotificationPort` sends through Amazon SES using the ECS task role
+- And bounces and complaints are recorded and a bounced address is not retried
+- And the mock adapter is used only in dev and test
+- And OTP email stays with MSG91
+
+**Edge Cases:** SES still in sandbox; send quota reached; invalid address
+**Validation Rules:** no email address in logs; a send failure never fails the user action
+**Dependencies:** US-134; verified `justqlic.com` identity and SES production access
+
+---
+
+## App Store Release
+
+> **Added (2026-12-07), Sprint 6B**, with US-102 (Apple Sign-In) and US-098 (account deletion) moved into the same sprint. Based on the checklist and known gaps in `valuex-mobile/docs/Store-Compliance.md`. Story points are proposals. Store rules change: check the current Google Play and Apple requirements when the stories are planned.
+
+### US-138: Store Submission Readiness
+> **Sprint 6B (8 SP, proposed).** Shared prerequisite of US-139 and US-140.
+
+**As a** product owner
+**I want** the legal pages, data declarations and app settings that both stores require
+**So that** neither store rejects the app for a missing prerequisite
+
+**Acceptance Criteria:**
+- Given the app is prepared for submission
+- Then a public privacy policy and final Terms and Conditions are published and linked in the app, replacing the `template-0` terms text
+- And a public web page lets a user ask for account deletion without installing the app (US-098)
+- And one data inventory (phone, email, name, approximate location, Aadhaar-related data, photos, audio for calls, identifiers, analytics and crash data) drives both the Play Data safety form and the App Privacy labels
+- And consent, purpose and retention meet the DPDP Act for Aadhaar and other sensitive data
+- And a store reviewer can sign in with a demo account without receiving a real OTP, limited to that account and unable to move real money
+- And report, block and a moderation contact are reachable for listings and messages (US-132)
+- And `tool/check_store_compliance.sh --strict` passes, with its approved Android permission list brought up to date with the permissions the app really needs
+- And `config/prod.json` has the real API host and the real Google OAuth client ids
+- And store name, icon, screenshots, descriptions and support contact are ready under the JustQlic brand
+
+**Edge Cases:**
+- A permission that a plugin adds but the app does not use (removed)
+- An analytics or crash SDK added by OBS-US-003 that is not in the data inventory
+- The demo account being found and misused
+
+**Validation Rules:**
+- Declarations must match what the app actually collects
+- No fixed OTP for any account other than the reviewer demo account
+
+**Error Scenarios:**
+- Store rejection: record the reason, fix, and resubmit
+
+**Dependencies:** US-098, US-132, US-137; legal review of the policy and terms; a public website for the policy and deletion pages
+
+---
+
+### US-139: Release to Google Play
+> **Sprint 6B (5 SP, proposed).**
+
+**As a** buyer or seller with an Android phone
+**I want to** install JustQlic from Google Play
+**So that** I can use it and receive updates safely
+
+**Acceptance Criteria:**
+- Given a Google Play developer account
+- Then a release upload key is created, stored in a secret store, and Play App Signing is enrolled; the release build is no longer signed with the debug key
+- And the final `applicationId` is confirmed before the first upload (today `com.valuex.valuex_mobile`), because it cannot be changed later
+- And CI builds a signed Android App Bundle for Prod with an increasing version code and uploads it to a testing track
+- And the target API level meets the current Play requirement
+- And content rating, Data safety, account deletion URL, location justification, foreground-service and payments declarations are filled
+- And the release passes internal testing, then any closed testing Google requires for the account type, then a staged production rollout
+- And crash and ANR rates are watched during the rollout, and the rollout can be halted
+
+**Edge Cases:** lost or leaked upload key; review rejection; users on an old Android version; a version that must be forced to update
+**Validation Rules:** keys and passwords never in the repository; only a Prod configuration build is released
+**Dependencies:** US-136, US-137, US-138; developer account
+
+---
+
+### US-140: Release to Apple App Store
+> **Sprint 6B (8 SP, proposed).**
+
+**As a** buyer or seller with an iPhone
+**I want to** install JustQlic from the App Store
+**So that** I can use it and receive updates safely
+
+**Acceptance Criteria:**
+- Given an Apple Developer Program account
+- Then the bundle id is confirmed before the first upload (today `com.valuex.valuexMobile`), with certificates, provisioning profiles and the push, Sign in with Apple and other capabilities set up
+- And CI builds a signed Prod archive with an increasing build number and uploads it to TestFlight
+- And `PrivacyInfo.xcprivacy` is added, `ITSAppUsesNonExemptEncryption` is declared, and the local-network usage text is not in the release build
+- And the iOS Firebase configuration and Google sign-in URL scheme are added, and push works on a real device (the iOS part of US-131)
+- And Sign in with Apple is offered beside Google sign-in (US-102) and in-app account deletion works (US-098)
+- And App Privacy labels, age rating, export compliance and review notes with the demo account are filled
+- And the release passes TestFlight testing and App Review, then is released in phases
+- And crashes are watched during the release, and the phased release can be paused
+
+**Edge Cases:** App Review rejection; in-app purchase rules questioned for listing plans or premium subscriptions (confirm before submission); certificate expiry
+**Validation Rules:** signing material only in a secret store; only a Prod configuration build is released
+**Dependencies:** US-102, US-098, US-136, US-137, US-138; Apple Developer account (iOS work is on hold for it today)
+
+---
+
+### US-148: Minimum App Version and Forced Update
+> **Sprint 6B (3 SP, proposed).** Added 2026-12-08: needed before the first Prod release (AWS Deployment Plan §13.4).
+
+**As a** platform
+**I want** to require users on an unsupported app version to update
+**So that** old builds do not call APIs that have changed
+
+**Acceptance Criteria:**
+- Given a minimum supported version configured per platform and environment
+- When the app starts or returns to the foreground below that version
+- Then it shows a blocking update screen with a link to its store
+- And a supported version is not interrupted
+- And the minimum can be changed without releasing a new app
+
+**Edge Cases:** the check fails or the phone is offline (the app continues); a staged rollout where the new version is not yet offered to the user
+**Validation Rules:** the minimum is never set higher than the version available to all users; the backend stays compatible with at least the last two released versions
+**Dependencies:** US-137; US-139, US-140 for the store links
+
+---
+
+## Identified Follow-ups (not scheduled)
+
+> **Added (2026-12-07).** Stories that the documents named but had not written. No sprint or estimate yet.
+
+### US-141: Web Language Support (English, Hindi)
+**As a** web user
+**I want to** use the website in English or Hindi
+**So that** I can use my preferred language
+
+**Acceptance Criteria:**
+- Given the web app
+- Then English is the default, Hindi can be chosen, the choice is remembered, and the rules of US-044 (digits, month names, no auto-translation of user content) apply
+
+**Dependencies:** US-044; `valuex-web` started and its translation file format chosen
+
+---
+
+### US-142: Translate Listings and Messages
+**As a** buyer or seller
+**I want to** translate a listing or message
+**So that** I can understand text written in another language
+
+**Acceptance Criteria:**
+- Given a listing or message in another language
+- When I turn on "Translate"
+- Then I see the translation marked as automatic, and can return to the original
+- And the original text is never replaced or changed
+- And when translation fails, the original stays with a clear message
+
+**Validation Rules:** no personal data is sent to a provider beyond what the privacy decision allows
+**Dependencies:** translation provider and privacy decision (not made)
+
+---
+
+### US-143: Server-side Language Preference and Hindi Email and SMS
+**As a** Hindi-speaking user
+**I want** messages from JustQlic in my chosen language
+**So that** I can understand them
+
+**Acceptance Criteria:**
+- Given I chose Hindi in the app
+- Then the preference is stored on my account and push, email and SMS notifications use Hindi templates
+- And English is used when no preference or Hindi template exists
+
+**Dependencies:** US-044, US-077; approved Hindi SMS templates with the SMS provider
+
+---
+
+### US-144: Price and Condition from a Spoken or Typed Search
+**As a** buyer
+**I want** "phone under 20000" to filter by price
+**So that** I do not have to set filters by hand
+
+**Acceptance Criteria:**
+- Given a query that names a price limit or condition
+- Then it is applied as a visible filter I can remove, and the rest is searched as text
+- And a query that cannot be understood is searched unchanged
+
+**Open items:** client rules or `valuex-ai` (Sprint 3 LLD, V5); Hindi phrases
+**Dependencies:** US-011, US-129
+
+---
+
+### US-145: Live Payment Gateway and Escrow Provider Integration
+> **Needed before the MVP can take real payments.** Not scheduled because the providers are not decided.
+
+**As a** platform
+**I want** the chosen payment gateway and escrow provider connected behind the existing ports
+**So that** buyer money is collected, held, released and refunded for real
+
+**Acceptance Criteria:**
+- Given the providers are chosen
+- Then adapters implement the existing payment gateway port (US-117) and `EscrowProviderPort`, selected by configuration, without changing the stories that use payments
+- And signed callbacks, refunds, release and daily reconciliation work in the provider's sandbox, then in Prod
+- And secrets come from the secret store, and card, UPI and bank details never reach JustQlic servers or logs
+- And the telemetry contract of HLD Part 8 is emitted
+
+**Edge Cases:** escrow provider also collects the buyer's money (Sprint 5 LLD risk G9a); provider outage; mismatch in reconciliation
+**Dependencies:** provider decision; US-117, US-024
+
+---
+
+### US-146: Live Aadhaar Verification Provider
+> **Needed before the MVP release.** Only a sandbox adapter is built; the provider is not chosen.
+
+**As a** platform
+**I want** Aadhaar verification done by a real, authorized provider
+**So that** accounts are verified as the product requires
+
+**Acceptance Criteria:**
+- Given the provider is chosen
+- Then an adapter implements the existing Aadhaar provider port, selected by configuration, and the sandbox adapter cannot be active in Prod
+- And the Aadhaar number is never stored or logged in clear text, and consent is recorded
+- And provider failure or timeout gives a clear error and a safe retry
+
+**Dependencies:** provider and legal approval; US-001, US-002
+
+---
+
+### US-147: Web and Admin Portal Deployment
+**As a** platform engineer
+**I want** the web and admin portal deployed to Dev, Staging and Prod
+**So that** users and staff can reach it
+
+**Acceptance Criteria:**
+- Given `valuex-web` is built
+- Then it is deployed per environment through Terraform and the pipeline, over HTTPS, with rollback
+- And the admin portal is not open to the public without authentication and access restrictions
+
+**Dependencies:** S0-003 (web setup), US-134, US-136
+
+---
+
 ## End of User Stories Document
 
-**Total User Stories:** 131  
+**Total User Stories:** 155  
 **Coverage:** Full PRD_ValueX_v1.4 alignment + Flutter Implementation Notes  
 **Version:** 3.19 (Updated 2026-11-02) — US-010 is now View/Edit/Delete My Listings: the My Listings screen (Figma Make design) is part of the story, views and chats show 0 until US-067, and sold listings are never deleted; added US-124 (Pause and Resume Listing), US-125 (Relist Listing) and US-126 (Sold Listing Details), placeholders; sold listings are read-only with no Edit or Delete, and tapping a sold listing opens its sale details (US-126); US-123 also covers paused, sold and expired listings; live listings: the L3 category is locked and photos can be added (10 in total) or deleted except the main one; added US-127 (Listing Archival and Retention), placeholder. Version 3.18 (Updated 2026-10-31) — Added US-123 (Preview Listing, placeholder); US-009 gains the "listing under review" confirmation page with a Preview button. Version 3.17 (Updated 2026-10-25) — Category taxonomy: rewrote US-006 (one L3 category from the marketplace taxonomy and a category-driven Item Details form; multi-category tagging dropped); added US-118 (Real Estate Listing Specifics), US-119 (Category-wise Listing Plans), US-120 (OpenSearch Setup and Listing Indexing), US-121 (Admin - Categories, Attributes, Options and AI Settings) and US-122 (Shiprocket Delivery Integration); update notes added to the affected stories; price maximum raised to ₹10,00,00,000. Version 3.16 (Updated 2026-10-16) — Added US-116 (Admin - Manage Seller Listing Plans and Tax Settings) and US-117 (Payment Gateway Integration); listing plans, features and prices are dynamic (US-008, US-078, US-009): Basic is paid at ₹49 with no free plan, prices include GST, and a plan set to zero is free. Version 3.15 (Updated 2026-10-16) — Added US-115 (Listing Lifecycle Notifications); plan validity starts at publication and a seller gets 3 review attempts, then a refund (US-008, US-009, US-078, US-084). Version 3.14 (Updated 2026-10-16) — Added US-114 (Listing Item Details Entry) from the Figma Make Item Details and Set Your Price screens; US-004 minimum raised to 2 photos; the Trust and Safety review (US-084) runs after plan payment and before publication. Version 3.13 (Updated 2026-10-15) — Design change: Sign Up no longer asks for an address or date of birth and gender is optional (US-001, US-003, US-088); an address is first saved when the user buys with home delivery (US-020) or posts an item to sell (US-004), with an optional name (Home, Office, custom); Home offers only "Use my current location" and "Use my saved location" and never enters or verifies an address (US-111, US-011, US-108); added the My Addresses placeholder (US-113) and the Account row in the Profile hub (US-103); US-012 and US-027 cross-reference the pickup address. Version 3.12 (Updated 2026-10-12) — Added US-112 (Seller Incoming Orders) from the Figma Make Profile > Incoming Orders screen; US-103, US-026, US-027, US-059 and US-090 cross-reference it. Product owner decisions on urgent, reject penalty, self-pickup and order reference recorded in US-112; US-111 scheduled in Sprint 3. Version 3.11 (2026-10-11) — US-101 Flutter Implementation Notes updated to the delivered Google sign-in, and the returning-user flow now applies the account-standing check. Version 3.10 (2026-10-10): US-107 Flutter Implementation Notes updated to the delivered mobile refresh behaviour. Version 3.9 (2026-10-09): US-106 Flutter Implementation Notes updated to the delivered mobile Sign In. Version 3.8 (2026-10-08): Added US-111 (Home Page). Version 3.7 (2026-10-07): Added US-110 (Registration UI Accessibility and Readability Review). Version 3.6 (2026-10-05): Added US-109 (Mobile App Security Hardening); US-001 amended (terms and consent at Sign Up, `SIGNUP_PENDING` state, Sign Up step with profile and address). Version 3.5 (2026-10-05): Added US-108 (Address Entry with Google Places Autocomplete and Address Verification). Version 3.4 (2026-08-12): Added US-106 (Mobile OTP Login for Returning Users) and US-107 (Access Token Refresh), gaps identified when tracing the backend's actual returning-user API flow
 

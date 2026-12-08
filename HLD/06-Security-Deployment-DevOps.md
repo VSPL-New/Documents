@@ -2,14 +2,16 @@
 
 # Part 6 – Security Architecture, Deployment Architecture, DevOps, CI/CD, Monitoring & Disaster Recovery
 
-> **Update (2026-10-25, category taxonomy):** Deployment adds an OpenSearch cluster (hosting to be decided in US-120) and a Shiprocket integration whose credentials live in the secret manager, with the bearer token cached securely and never stored in plaintext tables (US-122). Addresses, phone numbers and the seller pincode are never indexed in OpenSearch. Retention and limits for seller and buyer photos sent to the Vision AI service are defined in US-005 and US-039.
+> **Revision 1.1 (2026-12-06).** Security sections 1 to 11 are reconciled with the built code (JWT sessions, rate limiting, account states, screenshot protection; items not built are marked **Planned**). **Sections 21 to 25 (monitoring, metrics, tracing, logging, alerting) are replaced by the approved observability design in Part 8** (AWS CloudWatch, Application Signals, X-Ray, OpenTelemetry, PostHog, Firebase Crashlytics and Performance, Langfuse, k6); Prometheus, Grafana and the ELK stack are no longer the target. Infrastructure sections 12 to 20 describe what is built (Docker images, GitHub Actions CI) and the AWS target decided on 2026-12-07 (ECS with Fargate, Terraform, S3 and CloudFront; no Kubernetes). Deployment, Terraform and CD are not built; they are Sprint 6A.
+>
+> Earlier note (2026-10-25): deployment adds an OpenSearch cluster (hosting to be decided in US-120) and a Shiprocket integration whose credentials live in the secret manager, with the bearer token cached securely and never stored in plaintext tables (US-122). Addresses, phone numbers and the seller pincode are never indexed in OpenSearch. The buyer's photo sent to the Vision AI service is never stored (US-039); seller photos follow US-005.
 
-**Document Version:** 1.0
+**Document Version:** 1.1
 **Product:** ValueX
-**Cloud Strategy:** Cloud Native
-**Infrastructure:** Kubernetes + Docker + Terraform
-**CI/CD:** GitHub Actions
-**Monitoring:** Prometheus + Grafana + ELK
+**Cloud Strategy:** Cloud Native on AWS (ECS with Fargate)
+**Infrastructure:** Docker (built); AWS ECS with Fargate and Terraform (Sprint 6A, not built)
+**CI/CD:** GitHub Actions (CI built, CD not built)
+**Observability:** Part 8 (OpenTelemetry, CloudWatch, X-Ray, PostHog, Crashlytics, k6)
 
 ---
 
@@ -85,7 +87,9 @@ Optional Convenience:
   Apple Sign-In  → (mobile verify on first use) → JWT
 ```
 
-All three methods produce the same JWT upon completion. Mobile number is always the account anchor — social login on first use must still collect and verify a mobile number via OTP.
+All methods produce the same JWT upon completion. Mobile number is always the account anchor — social login on first use must still collect and verify a mobile number via OTP.
+
+**As built:** the mobile OTP is sent and verified by the **MSG91 OTP Widget** in the app; the backend verifies the access token the widget returns (one-time use, 15-minute marker in Redis) and never sees the OTP. Email verification uses the same widget. A `mock` provider (backend-generated OTP) is used in dev and CI. Google Sign-In validates the ID token on the server. **Apple Sign-In is not built.** Aadhaar verification runs behind a provider port (sandbox adapter built; no production provider chosen).
 
 ---
 
@@ -98,6 +102,8 @@ MFA
 +
 JWT
 ```
+
+**Planned** with the admin stories (Sprint 10); no admin login exists yet. Admin and support roles are described in section 4 and in Part 8 §14.3.
 
 ---
 
@@ -114,31 +120,32 @@ Validity: 1 Hour
 ### Refresh Token
 
 ```text
-Validity: 7 Days
+Validity: 7 Days, single use
 ```
 
 Stored:
 
 ```text
-Redis
+PostgreSQL (user_sessions): only a hash of the current token, replaced at every refresh;
+a session can be revoked at any time (US-104, US-105). Not in Redis.
 ```
 
 ---
 
-## JWT Claims
+## JWT Claims (as built)
 
 ```json
 {
-  "userId": "uuid",
-  "role": "BUYER",
-  "status": "ACTIVE",
-  "subscription": "VISION",
+  "sub": "user uuid",
+  "jti": "session id",
+  "type": "access",
+  "role": "USER",
   "aadhaarVerified": false,
   "authProvider": "MOBILE_OTP"
 }
 ```
 
-`authProvider` values: `MOBILE_OTP`, `GOOGLE`, `APPLE`
+`authProvider` values: `MOBILE_OTP`, `GOOGLE` (`APPLE` when built). The account status and the buyer plan are **not** in the token: the server checks the account state on each request, and the plan comes from the entitlement lookup (Sprint 12). The first design's `status`, `subscription` and `BUYER` role claims were not adopted.
 
 ---
 
@@ -148,15 +155,28 @@ Redis
 
 ### Roles
 
+Built: ordinary users carry the role `USER` (buying and selling are not separate roles; both are available to an `ACTIVE` account). `ADMIN` and `SUPER_ADMIN` guard `/api/v1/admin/**`; `ADMIN` guards `/actuator/**`.
+
+Defined for the admin stories (Planned):
+
 ```text
-BUYER
-SELLER
-SUPPORT_AGENT
+SUPPORT_AGENT         (tickets)
 MODERATOR
 ADMIN
 SUPER_ADMIN
 LOGISTICS_PARTNER
 ```
+
+Added by the observability design (Part 8 §14.3, story OBS-US-001):
+
+```text
+SUPPORT_L1
+SUPPORT_L2
+ENGINEERING_SUPPORT
+SUPPORT_ADMIN
+```
+
+The support roles grant read-only diagnostics through the Support Console; `ADMIN` and `SUPER_ADMIN` hold all support permissions; `SUPPORT_AGENT` and `MODERATOR` gain none. Authorization is always enforced on the server for every API.
 
 ---
 
@@ -213,6 +233,8 @@ All APIs must validate account state.
 | SUSPENDED    | No    | No      | No  | No   |
 | BANNED       | No    | No      | No  | No   |
 
+Other built states: the sign-up states `NEW`, `OTP_PENDING`, `EMAIL_VERIFICATION_PENDING`, `IDENTITY_VERIFICATION_PENDING`, `SIGNUP_PENDING` (only the sign-up steps) and `CLOSED` (nothing). A suspension lifts automatically after its period (`SuspendedAccountAutoLiftJob`).
+
 ---
 
 # 6. Aadhaar Security
@@ -231,29 +253,26 @@ Store:
 Hashed Aadhaar Reference
 ```
 
-Example:
+Built:
 
 ```text
-SHA-256 Hash
+SHA-256 hash (64 hex characters) on users.aadhaar_hash, unique across all account states
 ```
+
+The hash is a one-way value and is not additionally encrypted. Aadhaar numbers, images and raw verification payloads are never logged (Part 8 §18.3).
 
 ---
 
 ## Encryption
 
-Sensitive fields:
+Sensitive fields to encrypt at rest with AES-256 (**Planned** with payout accounts, US-072):
 
 ```text
-aadhaar_hash
 bank_account
 upi_details
 ```
 
-Encrypted using:
-
-```text
-AES-256
-```
+Refresh tokens are stored as hashes, not encrypted values. Provider secrets (MSG91, Shiprocket, FCM service account, LiveKit, AI gateway and internal API keys, JWT secret) come from environment variables or the secret manager and are never committed.
 
 ---
 
@@ -273,47 +292,43 @@ Mandatory.
 
 ## Rate Limiting
 
-### Login
-
-```text
-5 Requests / Minute
-```
-
----
+Built: limits are enforced in Redis per feature (`rate:{feature}:*`) and most limits are Admin-managed settings (`platform_settings`), not fixed constants. The first design's fixed numbers are replaced by the built ones where they exist.
 
 ### OTP
 
 ```text
-5 Requests / Hour
+Send: 3 per 10-minute window; verify: 5 attempts per 10-minute window (valuex.otp settings; also limits for email and for email or mobile change)
 ```
 
 ---
 
-### Search
+### Login, Search and other features
 
 ```text
-100 Requests / Minute
+Per-feature Admin-managed limits: search, suggestions, saved search, saved listing, offers, Buy Now, chat message, new chat, contact, call heartbeat, report, device token, WebSocket ticket
 ```
+
 
 ---
 
 ### Photo Search
 
 ```text
-Plan Controlled
+Plan controlled (daily quota reserved before the Vision call) plus a per-user rate limit
 ```
 
 ---
 
-## API Gateway Security
+## Backend Edge Security
 
-Responsibilities:
+Responsibilities (Part 2 §6 lists the filter chains):
 
 * JWT validation
-* Rate limiting
-* Request tracing
-* WAF integration
-* IP blocking
+* Rate limiting (Redis)
+* Request size limits and input allow-lists
+* Internal API key for service-to-service calls (`/internal/v1/**`), single-use tickets for WebSocket, provider signature or token checks for webhooks
+* WAF integration and IP blocking: **Planned** (with the AWS edge)
+* Request tracing and correlation: Part 8
 
 ---
 
@@ -324,64 +339,40 @@ Responsibilities:
 Use:
 
 ```text
-Flutter Secure Storage
+Flutter Secure Storage (built)
 ```
 
 Store:
 
-* JWT
-* Refresh token
+* JWT access token
+* Refresh token (single use, rotated)
 * Device identifier
 
 ---
 
 ## Security Controls
 
-### SSL Pinning
+### Screen Protection (built)
 
-Prevent:
+Sensitive screens block screenshots and hide content in the app switcher (`screen_protector`, reference counted). Aadhaar screens use it today; payment, escrow and bank-detail screens will as they are built.
 
-```text
-MITM Attacks
-```
+### SSL Pinning, Root Detection, Jailbreak Detection (Planned, US-109, Sprint 9)
 
----
+Prevent MITM attacks and detect rooted Android devices and jailbroken iPhones. **Not built.**
 
-### Root Detection
+### Store Compliance (built)
 
-Detect:
+A static store-compliance check runs in the mobile CI.
 
-```text
-Rooted Android Devices
-```
+### Session Controls (built)
 
----
-
-### Jailbreak Detection
-
-Detect:
-
-```text
-Jailbroken iPhones
-```
-
----
-
-### Screen Protection
-
-Sensitive screens:
-
-```text
-Payments
-Escrow
-Bank Details
-```
-
-Prevent screenshots.
+Users can list their sessions and revoke the others (US-105); the access token is short lived and refresh tokens are single use.
 
 ---
 
 # 9. Web Security
+
+> Planned with `valuex-web` (not started). The backend already restricts CORS to the configured web and admin origins.
 
 ## Protection
 
@@ -417,40 +408,43 @@ SameSite
 
 ## Allowed Formats
 
-Images:
+Images (built):
 
 ```text
-jpg
-jpeg
+jpg / jpeg
 png
-heic
+heic / heif
 ```
 
 ---
 
-## Validation
+## Validation (built)
 
 Validate:
 
 * mime type
 * extension
-* content
+* content (decoded image, size limits, photo-count limits per section)
+
+Uploads go to short-lived pre-signed URLs and are completed through the Media API; private evidence is never publicly readable; the listing photo copies (variants) strip metadata and never expose EXIF location. The buyer's photo-search image is size-capped while it is read and held in memory only.
 
 ---
 
-## Virus Scanning
+## Virus Scanning (Planned)
 
-All uploads pass through:
+All uploads are intended to pass through:
 
 ```text
 ClamAV
 ```
 
-or cloud equivalent.
+or a cloud equivalent. **Not built.**
 
 ---
 
 # 11. Fraud Protection Layer
+
+> **Planned (Sprint 9).** No fraud scoring is built. Built controls that already limit abuse: Redis rate limits, one-account-per-Aadhaar, contact-attempt limits, block and report, rule-based restricted-item checks, Trust & Safety review before publication, and account states. The score bands below and in Part 4 §6.3 differ and are reconciled by the Sprint 9 stories.
 
 ## Fraud Signals
 
@@ -513,35 +507,39 @@ Range:
 
 # 12. Infrastructure Architecture
 
-## Cloud Layout
+> **Status:** built today are the Dockerfiles, `docker-compose.yml` for local development and GitHub Actions CI. The cloud layout below is the AWS target (ECS with Fargate, Terraform; decided 2026-12-07) and is not provisioned. It is built in Sprint 6A (US-134 to US-137). **The detailed design is the AWS Deployment Plan ([JustQlic_AWS_Deployment_Plan_v1.0.md](JustQlic_AWS_Deployment_Plan_v1.0.md)):** region `ap-south-1`; one AWS Organization with `nonprod` and `prod` accounts; DNS stays at Hostinger (`justqlic.com`); Amazon SES for notification email; Secrets Manager; lowest cost first, single-AZ at launch. Its open decisions (section 17 there, including the Prod budget) are not settled by this document.
+
+## Cloud Layout (target)
 
 ```mermaid
 graph TB
 
-Users --> CDN
+Users --> CDN[CloudFront: media]
+Users --> Edge[AWS edge: load balancer, WAF]
 
-CDN --> LoadBalancer
+Edge --> Runtime
 
-LoadBalancer --> Kubernetes
+subgraph Runtime[AWS ECS with Fargate]
 
-subgraph Kubernetes
-
-Backend[Spring Boot]
-AI[Python AI]
-Worker[Async Workers]
+Backend[valuex-backend: Spring Boot, scheduled jobs inside]
+AI[valuex-ai: FastAPI]
+Collector[ADOT collector]
 
 end
 
-Backend --> PostgreSQL
-Backend --> Redis
-Backend --> OpenSearch
-Backend --> Storage
+Backend --> PostgreSQL[(PostgreSQL / RDS)]
+Backend --> Redis[(Redis / ElastiCache)]
+Backend --> OpenSearch[(OpenSearch)]
+Backend --> Storage[(Amazon S3)]
+Backend --> AI
 
-AI --> VectorDB
-
-Monitoring --> Prometheus
-Monitoring --> Grafana
+Backend --> Collector
+AI --> Collector
+Collector --> CloudWatch
+Collector --> XRay[X-Ray / Application Signals]
 ```
+
+pgvector is not in the MVP layout. There are no separate worker deployments: the 27 scheduled jobs run inside `valuex-backend` and no job lock library is used. Some jobs are written to be safe on several replicas (for example the cart and checkout expiry jobs use `SKIP LOCKED`); every job must be checked for multi-replica safety before the backend runs with more than one instance.
 
 ---
 
@@ -556,7 +554,7 @@ dev
 Purpose:
 
 ```text
-Developer Testing
+Developer Testing (local docker-compose: PostgreSQL 16, Redis 7, RustFS S3-compatible store, OpenSearch 2.17)
 ```
 
 ---
@@ -570,7 +568,7 @@ staging
 Purpose:
 
 ```text
-Production Replica
+Production Replica (not provisioned)
 ```
 
 ---
@@ -584,8 +582,10 @@ prod
 Purpose:
 
 ```text
-Live Users
+Live Users (not provisioned)
 ```
+
+Spring profiles `dev`, `staging` and `prod` exist. In `dev` and `test`, providers are mock or no-op adapters (payment, OTP, shipping, RTC, push); elsewhere real provider configuration is required, and an unset payment provider fails safely (`UnconfiguredPaymentGateway`). Dev-only endpoints (`/api/v1/dev/**`) exist only in the dev and test profiles (the payment simulation only with the mock gateway); Swagger UI is off in production. Environments are isolated in telemetry as well (Part 8 §21).
 
 ---
 
@@ -594,24 +594,28 @@ Live Users
 ## Technology
 
 ```text
-Terraform
+Terraform (decided; not built, US-134)
 ```
 
 ---
 
-## Managed Resources
+## Managed Resources (target)
 
 ```text
 VPC
-Kubernetes
-PostgreSQL
-Redis
-Cloudflare R2 buckets
-Cloudflare CDN/cache rules
-Load Balancer
-DNS
-Monitoring
+ECS cluster and Fargate services, ECR repositories
+PostgreSQL (RDS)
+Redis (ElastiCache)
+OpenSearch
+S3 buckets, CORS, lifecycle rules and CloudFront distributions
+Load Balancer, WAF (DNS records are added by hand at Hostinger)
+CloudWatch log groups, dashboards, alarms, SNS topics
+ADOT collector, IAM roles, CloudTrail
+Secrets Manager
+SES (notification email)
 ```
+
+`valuex-infra` holds docs only today (for example `docs/calls.md` for LiveKit setup).
 
 ---
 
@@ -619,23 +623,23 @@ Monitoring
 
 ## Containers
 
-### Backend
+### Backend (built)
 
 ```dockerfile
-Spring Boot
+Spring Boot (Dockerfile in valuex-backend; image built in CI)
 ```
 
 ---
 
-### AI
+### AI (built)
 
 ```dockerfile
-Python FastAPI
+Python FastAPI (Dockerfile in valuex-ai)
 ```
 
 ---
 
-### Web
+### Web (Planned)
 
 ```dockerfile
 React
@@ -645,55 +649,20 @@ React
 
 ### Workers
 
-```dockerfile
-Background Jobs
-```
+Not used: background jobs run inside the backend (section 12).
 
 ---
 
-# 16. Kubernetes Strategy
+# 16. Deployment Topology (replaces "Kubernetes Strategy")
 
-## Deployments
-
-### Backend
+Fargate task counts for production at launch (proposed in the AWS Deployment Plan):
 
 ```text
-valuex-backend
+valuex-backend: 1 task, autoscaling to 2
+valuex-ai: 1 task, autoscaling to 2 (stateless)
 ```
 
-Replicas:
-
-```text
-3
-```
-
----
-
-### AI
-
-```text
-valuex-ai
-```
-
-Replicas:
-
-```text
-2
-```
-
----
-
-### Workers
-
-```text
-valuex-workers
-```
-
-Replicas:
-
-```text
-2
-```
+The first design listed Kubernetes deployments and a `valuex-workers` deployment; neither is adopted (ECS with Fargate, no separate workers).
 
 ---
 
@@ -707,93 +676,60 @@ valuex-web
 valuex-backend
 valuex-ai
 valuex-infra
+Documents (HLD, LLD, stories, testing guides)
 ```
 
 ---
 
-## Branch Strategy
-
-### Main
+## Branch Strategy (as practised)
 
 ```text
-main
+main                    integration and release branch
+feature/US-nnn-...      one branch per user story, rebased on main, merged by pull request
+fix/*, chore/*, docs/*  smaller changes; docs/US-nnn-... for documentation of a story
 ```
 
-Production ready.
+A `develop` branch does not exist. Each story is built on its own branch, must pass build, tests, Checkstyle and SonarQube before it is pushed, and is merged by pull request. A develop-to-staging and main-to-production gate is decided together with deployment.
 
 ---
 
-### Development
-
-```text
-develop
-```
-
-Integration branch.
-
----
-
-### Feature Branch
-
-```text
-feature/*
-```
-
-Example:
-
-```text
-feature/user-registration
-```
-
----
-
-# 18. CI Pipeline
+# 18. CI Pipeline (built)
 
 ## Trigger
 
 ```text
-Pull Request
+Pull Request and push to main
 ```
 
 ---
 
-## Steps
+## Backend (`backend-ci.yml`)
 
 ```text
-Checkout
- ↓
-Compile
- ↓
-Unit Tests
- ↓
-Static Analysis
- ↓
-Security Scan
- ↓
-Build Artifact
+Checkout -> JDK 21 -> mvn clean verify (compile, unit and Testcontainers integration tests, Checkstyle, JaCoCo gate)
+ -> SonarQube scan (when SONAR_TOKEN is set) -> upload JAR and coverage -> build Docker image (no push or deploy)
 ```
+
+## Mobile (`mobile-ci.yml`)
+
+```text
+flutter analyze --fatal-infos -> generated-code check -> flutter test --coverage (coverage gate)
+ -> store-compliance check -> Android and iOS debug builds (path filtered)
+```
+
+## AI (`ai-ci.yml`)
+
+```text
+Ruff lint, Ruff format check, pytest with coverage (floor 90%), coverage report upload
+```
+
+Dependabot is enabled for Maven, Flutter and GitHub Actions. Security scanning beyond Sonar and Dependabot, and a k6 performance step, are Planned (Part 8 §23).
 
 ---
 
-# 19. CD Pipeline
+# 19. CD Pipeline (Planned)
 
-## Staging Deployment
-
-```text
-Merge → develop
-```
-
-Deploy automatically.
-
----
-
-## Production Deployment
-
-```text
-Merge → main
-```
-
-Requires approval.
+Not built. Intended: merge to the integration branch deploys to staging automatically; production requires approval; a deployment annotation is written to the monitoring system (Part 8 §26).
 
 ---
 
@@ -801,240 +737,76 @@ Requires approval.
 
 ## Backend
 
-Minimum:
-
-```text
-80% Coverage
-```
+Build gate today: **65% line coverage of the bundle** (JaCoCo, framework classes excluded), plus Checkstyle (Google style) and SonarQube. The project standard for each story is more than 90% coverage of the story's code, all Checkstyle and SonarQube issues fixed before push, and an acceptance-criteria tally. The first design's 80% is superseded by these.
 
 ---
 
 ## Mobile
 
-Minimum:
-
-```text
-70% Coverage
-```
+Build gate: **85% line coverage** of hand-written code (`tool/check_coverage.sh`), `flutter analyze --fatal-infos`.
 
 ---
 
 ## Web
 
-Minimum:
-
-```text
-70% Coverage
-```
+Not started; intended minimum 70%.
 
 ---
 
 ## AI
 
-Minimum:
-
-```text
-Model Validation Required
-```
+Build gate: **90% coverage** (`fail_under = 90`), plus model validation for model or prompt changes.
 
 ---
 
-# 21. Monitoring Architecture
+# 21. Monitoring, Metrics, Tracing, Logging and Alerting
 
-## Monitoring Stack
+> **Replaced by Part 8 – Observability, Supportability, Telemetry Contract and Support Console (approved 2026-12-06).** Sections 21 to 25 of the first design (Prometheus, Grafana, the ELK stack, PagerDuty-first alerting, a simple request-id log) are no longer the target. Built today and kept until story OBS-US-002 moves it: Micrometer metrics with a Prometheus endpoint (`/actuator/prometheus`, ADMIN only), Logstash JSON logs in staging and prod, `prometheus_client` metrics in valuex-ai, and the `audit_logs` table.
 
-### Metrics
+| Concern | Design (Part 8) |
+|---|---|
+| Metrics and alarms | CloudWatch; Micrometer through OpenTelemetry; names `valuex.*`; low-cardinality dimensions only (§9.7, §9.8) |
+| Service health and SLOs | CloudWatch Application Signals for `valuex-backend` and `valuex-ai` (§11.3, §16) |
+| Distributed tracing | OpenTelemetry (ADOT) to X-Ray; W3C `traceparent`; manual business spans (§9.3) |
+| Logs | Canonical JSON schema with `event_name`, `trace_id`, `correlation_id`, `journey_session_id`, `user_id`; CloudWatch Logs groups per deployable and environment (§11.2, §19) |
+| Correlation | `x-correlation-id` generated or echoed on every request and returned in the response header and `metadata.requestId` (§7, §9.10) |
+| Product analytics, funnels, replay | PostHog (§8) |
+| Mobile crash and performance | Firebase Crashlytics and Performance (§8.1) |
+| AI workflows | OpenTelemetry plus Langfuse behind a flag (§10) |
+| Load testing | Grafana k6 with release gates (§23) |
+| Alerting | CloudWatch alarms and SNS; P1, P2, P3 severities with alert context and runbook links; PagerDuty or Grafana IRM later (§16.2, §16.3) |
+| Audit | Application audit store, separate from logs; CloudTrail for AWS (§19.2) |
+| Support troubleshooting | Support Console in the React Admin portal with presence, sanitized timeline and deep links (§14) |
 
-```text
-Prometheus
-```
-
----
-
-### Dashboards
-
-```text
-Grafana
-```
-
----
-
-### Logs
-
-```text
-ELK Stack
-```
-
-Components:
+## Critical alerts (kept from the first design, now defined in Part 8 §16.2)
 
 ```text
-Elasticsearch
-Logstash
-Kibana
+Backend down                P1
+Database failure            P1
+Payment failure spike       P1 (checkout or payment unavailable) / P2 (provider failure spike)
+Escrow failure              P1 / P2 by impact
 ```
 
----
-
-# 22. Metrics Collection
-
-## Backend
-
-Track:
+## Business metrics to track (built counters and the Part 8 catalogue)
 
 ```text
-Request Count
-Latency
-Error Rate
-Throughput
+Orders, checkouts, payments, GMV, fraud rate, returns, subscriptions
 ```
 
----
-
-## Database
-
-Track:
-
-```text
-Connections
-Query Latency
-Locks
-Replication
-```
-
----
-
-## AI
-
-Track:
-
-```text
-Inference Latency
-Accuracy
-Failure Rate
-```
-
----
-
-## Business Metrics
-
-Track:
-
-```text
-Orders
-GMV
-Fraud Rate
-Returns
-Subscriptions
-```
-
----
-
-# 23. Distributed Tracing
-
-## Technology
-
-```text
-OpenTelemetry
-```
-
----
-
-## Trace Flow
-
-```text
-Mobile
- ↓
-API Gateway
- ↓
-Backend
- ↓
-Database
-```
-
----
-
-# 24. Logging Strategy
-
-## Structured Logging
-
-JSON logs only.
-
-Example:
-
-```json
-{
-  "timestamp":"...",
-  "requestId":"...",
-  "userId":"...",
-  "action":"OrderCreated"
-}
-```
-
----
-
-## Log Levels
-
-```text
-ERROR
-WARN
-INFO
-DEBUG
-```
-
----
-
-# 25. Alerting Strategy
-
-## Critical Alerts
-
-### Backend Down
-
-Alert:
-
-```text
-PagerDuty
-```
-
----
-
-### Database Failure
-
-Alert:
-
-```text
-Immediate
-```
-
----
-
-### Payment Failure Spike
-
-Alert:
-
-```text
-Immediate
-```
-
----
-
-### Escrow Failure
-
-Alert:
-
-```text
-Immediate
-```
+Many are built as counters today (`cart.*`, `checkout.*`, `payment.*`, `order.line_failed`, `search.latency`, `shipping.*`, `photo.search.*`) and are renamed with the `valuex.` prefix by OBS-US-002.
 
 ---
 
 # 26. Disaster Recovery
+
+Production targets (AWS Deployment Plan ([JustQlic_AWS_Deployment_Plan_v1.0.md](JustQlic_AWS_Deployment_Plan_v1.0.md))). Recovery from a regional outage is not in scope.
 
 ## RPO
 
 Recovery Point Objective
 
 ```text
-15 Minutes
+24 Hours
 ```
 
 ---
@@ -1044,12 +816,14 @@ Recovery Point Objective
 Recovery Time Objective
 
 ```text
-2 Hours
+4 Hours
 ```
 
 ---
 
 # 27. Backup Strategy
+
+> A manual backup script exists for local use (`valuex-backend/scripts/backup_database.sh`). The schedule below is the production target and is not provisioned.
 
 ## PostgreSQL
 
@@ -1061,34 +835,36 @@ Daily
 
 ---
 
-### Incremental Backup
+### Before a Release
 
 ```text
-15 Minutes
+Manual snapshot when the release has a migration; restore test each quarter
 ```
 
 ---
 
 ## Object Storage
 
-### Replication
+### Protection
 
 ```text
-Cloudflare R2 environment-isolated buckets with replication/DR configuration where supported
+Amazon S3 environment-isolated buckets (justqlic-{env}-*) with versioning and lifecycle rules; no cross-region copy
 ```
 
-Object storage is private by default. Active listing derivatives are delivered through Cloudflare CDN using controlled, versioned variant URLs. Transaction, return, support, dispute, and photo-search input objects require authorization and short-lived signed access.
+Object storage is private by default. Active listing derivatives are delivered through CloudFront using controlled, versioned variant URLs. Transaction, return, support, dispute, and photo-search input objects require authorization and short-lived signed access.
 
-Infrastructure as code must manage R2 buckets, access policies, CORS, lifecycle rules, custom media delivery domain, secret references, monitoring, and cache configuration for dev/staging/prod. No Flutter or React client receives permanent storage credentials.
+Infrastructure as code must manage S3 buckets, CloudFront distributions, access policies, CORS, lifecycle rules, custom media delivery domain, secret references, monitoring, and cache configuration for dev/staging/prod. No Flutter or React client receives permanent storage credentials.
 
 ---
 
 # 28. High Availability
 
+> Launch design from the AWS Deployment Plan ([JustQlic_AWS_Deployment_Plan_v1.0.md](JustQlic_AWS_Deployment_Plan_v1.0.md)): lowest cost first, Multi-AZ added later. Nothing is provisioned yet.
+
 ## Backend
 
 ```text
-3 Replicas
+1 task, autoscaling to 2 (proposed)
 ```
 
 ---
@@ -1096,9 +872,7 @@ Infrastructure as code must manage R2 buckets, access policies, CORS, lifecycle 
 ## PostgreSQL
 
 ```text
-Primary
-+
-Read Replica
+Single-AZ instance, no read replica
 ```
 
 ---
@@ -1106,7 +880,7 @@ Read Replica
 ## Redis
 
 ```text
-Redis Cluster
+Single node, no replica
 ```
 
 ---
@@ -1263,11 +1037,11 @@ Single AZ Failure
 
 ## Graceful Degradation
 
-If AI unavailable:
+If AI unavailable (built: circuit breaker on the AI calls):
 
 ```text
 Manual Listing Entry
-Keyword Search Only
+Keyword Search Only (photo search shows its unavailable message)
 ```
 
 ---
@@ -1289,7 +1063,7 @@ Deliverables:
 * Aadhaar Security Controls
 * Fraud Protection
 * Infrastructure Architecture
-* Docker & Kubernetes Design
+* Docker Strategy and Deployment Topology (AWS ECS with Fargate)
 * CI/CD Strategy
 * Monitoring & Logging
 * Distributed Tracing
@@ -1305,3 +1079,5 @@ Deliverables:
 ```text
 Part 7 – API Catalog, External Integrations, Release Architecture, Rollout Strategy & Risk Analysis
 ```
+
+Observability, supportability and the Support Console (replacing sections 21 to 25 above) are in **Part 8**.

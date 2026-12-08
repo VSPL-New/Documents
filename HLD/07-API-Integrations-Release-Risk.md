@@ -2,13 +2,15 @@
 
 # Part 7 – API Catalog, External Integrations, Release Architecture, Rollout Strategy & Risk Analysis
 
-> **Update (2026-10-25, category taxonomy):** The catalog gains the category APIs (`/categories/children`, `/categories/search`, `/categories/{code}/listing-schema`, `PUT /listings/{id}/category`) and, with US-122, delivery options and Shiprocket webhooks. Shiprocket is a new external integration (serviceability, shipment creation, pickup, tracking) behind a partner-neutral interface. New risks: taxonomy maintenance (Admin and import), Shiprocket account limits and eligibility rules, and OpenSearch operations. pgvector photo search is deferred.
+> **Revision 1.1 (2026-12-06), reconciled with the built API (backend through V59).** Sections 3 to 19 list the endpoints as built; endpoints that do not exist are marked **Planned** or **Not built**, and the first design's paths that changed are noted where they changed (for example `/auth/token/refresh` is `/auth/refresh`, `POST /payments/initiate` is `POST /checkouts`, `/ws/chat` and `/ws/notifications` are channels of `/ws/v1`). Integrations (sections 20 to 27) reflect what is built: MSG91 OTP Widget, Google Sign-In, Shiprocket, LiveKit, Firebase Cloud Messaging, the Vision AI service. **The payment gateway and escrow providers are not decided.** Observability integrations (PostHog, Firebase Crashlytics and Performance, OpenTelemetry/AWS, Langfuse, k6) and the Support Console API group are in Part 8.
+>
+> Earlier note (2026-10-25): the catalog gained the category APIs (`/categories/children`, `/categories/search`, `/categories/{code}/listing-schema`, `PUT /listings/{id}/category`) and, with US-122, delivery options and Shiprocket webhooks. New risks: taxonomy maintenance (Admin and import), Shiprocket account limits and eligibility rules, and OpenSearch operations. pgvector photo search is deferred.
 
-**Document Version:** 1.0
+**Document Version:** 1.1
 **Product:** ValueX
-**API Style:** REST + WebSocket
-**Backend:** Spring Boot
-**AI Services:** Python FastAPI
+**API Style:** REST + WebSocket (`/ws/v1`) + webhooks
+**Backend:** Spring Boot 4.2
+**AI Services:** Python FastAPI (internal only)
 
 ---
 
@@ -94,13 +96,20 @@ No breaking changes allowed within version.
 
 # 3. Authentication APIs
 
-## Mobile OTP Registration
+Built (Sprint 1). Mobile OTP is sent and verified by the MSG91 OTP Widget in the app; the backend endpoints below receive the widget's access token.
+
+## Registration
 
 ```http
 POST /api/v1/auth/register/initiate
 POST /api/v1/auth/register/verify-mobile
+POST /api/v1/auth/register/complete
 POST /api/v1/auth/register/skip-aadhaar
+POST /api/v1/auth/email/send-otp
+POST /api/v1/auth/email/verify-otp
 ```
+
+`register/complete` replaces the first design's profile step (it takes avatar, display name, optional gender, verified email and terms; no address or date of birth).
 
 ---
 
@@ -116,8 +125,11 @@ POST /api/v1/auth/aadhaar/verify
 ## Mobile OTP Login (returning users)
 
 ```http
-POST /api/v1/auth/login
+POST /api/v1/auth/login/initiate
+POST /api/v1/auth/login/verify-mobile
 ```
+
+The first design's single `POST /auth/login` is two steps.
 
 ---
 
@@ -125,14 +137,16 @@ POST /api/v1/auth/login
 
 ```http
 POST /api/v1/auth/social/google
+POST /api/v1/auth/social/google/initiate-mobile
+POST /api/v1/auth/social/google/verify-mobile
 ```
 
 Purpose:
 
 ```text
-Accept Google ID token from client.
-Validate server-side with Google.
-Return JWT (or prompt mobile verify if new user).
+Accept the Google ID token from the client.
+Validate it server-side.
+Return a JWT, or run the mobile verification steps for a new user.
 ```
 
 ---
@@ -143,29 +157,23 @@ Return JWT (or prompt mobile verify if new user).
 POST /api/v1/auth/social/apple
 ```
 
-Purpose:
-
-```text
-Accept Apple identity token from client.
-Validate server-side using Apple's JWK public keys.
-Return JWT (or prompt mobile verify if new user).
-```
+**Not built.** Planned with the iOS release (App Store guideline 4.8 requires it alongside Google Sign-In).
 
 ---
 
-## Logout
+## Session and Account Security
 
 ```http
+POST /api/v1/auth/refresh
 POST /api/v1/auth/logout
+GET  /api/v1/users/me/account-security
+GET  /api/v1/users/me/sessions
+POST /api/v1/users/me/sessions/revoke-others
+POST /api/v1/users/me/email/change/initiate     POST /api/v1/users/me/email/change/verify
+POST /api/v1/users/me/mobile/change/initiate    POST /api/v1/users/me/mobile/change/verify
 ```
 
----
-
-## Refresh Token
-
-```http
-POST /api/v1/auth/token/refresh
-```
+`/auth/refresh` replaces `/auth/token/refresh`. `GET /api/v1/auth/me` is not built; the current user is `GET /api/v1/users/me`.
 
 ---
 
@@ -174,108 +182,107 @@ POST /api/v1/auth/token/refresh
 ## Profile
 
 ```http
-GET /api/v1/users/me
+GET   /api/v1/users/me
 PATCH /api/v1/users/me
+PUT   /api/v1/users/me/avatar
+GET   /api/v1/avatars
+GET   /api/v1/users/me/menu-summary
 ```
+
+`GET /users/me` returns no city, state, address, pincode or date of birth; `PATCH /users/me` accepts only `displayName`; the profile picture is one of a fixed list of avatars. `menu-summary` returns the profile summary and the badge counts for the Profile hub.
 
 ---
 
 ## Addresses
 
 ```http
-GET /api/v1/users/me/addresses
-POST /api/v1/users/me/addresses
-PUT /api/v1/users/me/addresses/{id}
+GET    /api/v1/users/me/addresses
+POST   /api/v1/users/me/addresses
+PUT    /api/v1/users/me/addresses/{id}
+PUT    /api/v1/users/me/addresses/{id}/default
 DELETE /api/v1/users/me/addresses/{id}
-POST /api/v1/addresses/verify
+POST   /api/v1/addresses/verify
 ```
 
-`GET /api/v1/users/me/addresses` (JWT) returns the saved addresses, default first: `{ id, label (nullable), address, landmark (nullable), city, state, pincode, verified, defaultAddress }`. `POST /api/v1/addresses/verify` (US-108, Google Address Validation behind a provider port with a sandbox adapter) is implemented. `POST`, `PUT` and `DELETE` are planned with US-004 (pickup address when posting), US-020 (home-delivery checkout) and US-113 (My Addresses). Address verification and Google Places are used from checkout and listing, not from Home or Sign Up.
-
-`GET /api/v1/users/me` no longer returns city, state, address, pincode or date of birth, and `PATCH /api/v1/users/me` accepts only `displayName`.
+All built (US-004, US-020, US-108, US-113). `GET` (JWT) returns the saved addresses, default first: `{ id, label (nullable), address, landmark (nullable), city, state, pincode, verified, defaultAddress }`. Address verification runs behind a provider port with an `offline` provider (outcome `ACCEPTED_UNVERIFIED`) and an optional Google place check; it is used from checkout, listing and My Addresses, not from Home or Sign Up.
 
 ---
 
 ## Saved Items
 
-```http
-GET /api/v1/users/me/saved-items
-POST /api/v1/users/me/saved-items/{listingId}
-DELETE /api/v1/users/me/saved-items/{listingId}
-```
+Built as `saved-listings` (section 6, "Listing Details, Saved Items and Home"). The first design's `/users/me/saved-items` paths are not used.
 
 ---
 
-## Payout Methods
+## Payout Methods (Planned, US-072 and US-133)
 
 ```http
-GET /api/v1/users/me/payout-methods
+GET  /api/v1/users/me/payout-methods
 POST /api/v1/users/me/payout-methods
 ```
+
+Not built; the bank and UPI verification provider is not chosen.
 
 ---
 
 # 5. Listing APIs
 
-## Create Listing
+All built (Sprint 2, Sprint 3).
+
+## Create and Edit
 
 ```http
-POST /api/v1/listings
+POST   /api/v1/listings
+GET    /api/v1/listings/mine
+GET    /api/v1/listings/{listingId}
+PATCH  /api/v1/listings/{listingId}
+DELETE /api/v1/listings/{listingId}
+POST   /api/v1/listings/{listingId}/images
+DELETE /api/v1/listings/{listingId}/images/{imageId}
+PUT    /api/v1/listings/{listingId}/category
 ```
 
-Not Aadhaar-gated; the seller is asked to verify Aadhaar at submit.
+`POST /listings` is not Aadhaar-gated; the seller is asked to verify Aadhaar at submit. `GET /listings/mine` replaces `GET /seller/listings`.
 
 ---
 
-## Submit Listing
+## AI Suggestions
 
 ```http
-POST /api/v1/listings/{id}/submit
-```
-
-Requires Aadhaar verification (`403 AADHAAR_VERIFICATION_REQUIRED` otherwise) and at least one photo.
-
----
-
-## Upload Images
-
-```http
-POST /api/v1/listings/{id}/images
-```
-
----
-
-## Update Listing
-
-```http
-PATCH /api/v1/listings/{id}
+POST  /api/v1/listings/{listingId}/ai-suggestions
+GET   /api/v1/listings/{listingId}/ai-suggestions
+PATCH /api/v1/listings/{listingId}/ai-suggestions/{suggestionId}/feedback
 ```
 
 ---
 
-## Delete Listing
+## Plan, Checks, Submit
 
 ```http
-DELETE /api/v1/listings/{id}
+POST /api/v1/listings/{listingId}/plan-selection
+POST /api/v1/listings/{listingId}/restricted-check
+POST /api/v1/listings/{listingId}/restricted-check/{checkId}/appeal
+POST /api/v1/listings/{listingId}/restricted-check/{checkId}/compliance-acceptance
+POST /api/v1/listings/{listingId}/submit
+POST /api/v1/listings/{listingId}/trust-safety-review
+POST /api/v1/listings/{listingId}/trust-safety-review/appeal
+POST /api/v1/listings/{listingId}/close
+```
+
+`submit` requires Aadhaar verification (`403 AADHAAR_VERIFICATION_REQUIRED` otherwise) and at least one photo, and runs the restricted-item check and the Trust & Safety review; the first design's `POST /listings/{id}/publish` is not a client endpoint (publication follows the review and the plan payment).
+
+---
+
+## Public Listing and Seller
+
+```http
+GET /api/v1/listings/{listingId}/public
+GET /api/v1/sellers/{sellerId}/listings
+GET /api/v1/sellers/{sellerId}/reviews
 ```
 
 ---
 
-## Publish Listing
-
-```http
-POST /api/v1/listings/{id}/publish
-```
-
----
-
-## Seller Listings
-
-```http
-GET /api/v1/seller/listings
-```
-
----
 
 # 6. Search APIs
 
@@ -358,19 +365,20 @@ Admin-managed discovery settings: `GET` and `PUT /api/v1/admin/settings/discover
 
 ## Photo Search
 
-```http
-POST /api/v1/search/photo
-```
-
-Premium feature. Request is orchestrated by Spring Boot: account-state check, server-side entitlement/quota/rate limit, temporary private query media, Vision AI call (valuex-ai) returning category candidates and attributes, a query builder, authoritative listing eligibility filtering, and OpenSearch filters/facets with ranked response assembly. No embeddings or pgvector in MVP.
+Built (US-039, US-040, US-041; Sprint 13 LLD).
 
 ```http
-GET /api/v1/search/photo/{searchId}
+POST /api/v1/search/photo            (multipart: the photo, optional filters; sort)
+GET  /api/v1/search/photo/{searchId} (resume a search: stored interpretation, chips, results)
+PUT  /api/v1/search/photo/{searchId}/chips   (edit the interpretation chips; no Vision call, no quota)
+GET  /api/v1/search/photo/quota      (remaining searches today)
 ```
 
-Returns asynchronous search state/result where the client needs to poll or resume a search.
+Premium feature. The request is orchestrated by Spring Boot: account-state check, server-side entitlement, quota and rate limit, then the **buyer's photo is held in memory** (it is never uploaded as media or stored) and sent to valuex-ai, which returns category candidates and attributes. A query builder runs OpenSearch queries from strict to loose until enough live results are found, listing eligibility is re-checked in PostgreSQL, and the ranked response is assembled with the interpretation chips and the quota. The search interpretation (not the image) is stored for resume, paging and chip edits, and cleaned by a job. No embeddings or pgvector in MVP. Filters and sort: price, city and state, condition, seller rating, and `sort` (four sort chips on the results screen); no distance ranking.
 
-Example result item:
+`GET /search/photo/{searchId}` is a synchronous read of the stored search (the first design described it as asynchronous polling; the search completes inside the `POST`).
+
+Illustrative result item (the built contract is in the Sprint 13 LLD, C):
 
 ```json
 {
@@ -379,7 +387,6 @@ Example result item:
 	"price": 42000,
 	"condition": "GOOD",
 	"location": "Pune",
-	"matchScore": 0.91,
 	"matchLabel": "Best Match",
 	"image": {
 		"thumbnail": "https://media.valuex.com/...",
@@ -388,85 +395,57 @@ Example result item:
 }
 ```
 
+Raw similarity or cosine scores are not shown to users; match bands are labels.
+
 ---
 
 # 7. Negotiation APIs
 
-## Create Offer
+Built (Sprint 4).
 
 ```http
-POST /api/v1/listings/{listingId}/offers
+POST   /api/v1/listings/{listingId}/offers
+POST   /api/v1/listings/{listingId}/buy-now
+GET    /api/v1/listings/{listingId}/price-agreement
+POST   /api/v1/offers/{offerId}/accept
+POST   /api/v1/offers/{offerId}/reject
+POST   /api/v1/offers/{offerId}/counter
+GET    /api/v1/negotiations
+GET    /api/v1/negotiations/{negotiationId}
+POST   /api/v1/negotiations/{negotiationId}/cancel
+GET    /api/v1/offers/received
+GET    /api/v1/offers/received/summary
+POST   /api/v1/price-agreements/status
+DELETE /api/v1/price-agreements/{agreementId}
 ```
 
 ---
 
-## Accept Offer
+# 8. Cart and Checkout APIs
+
+Built (Sprint 5).
 
 ```http
-POST /api/v1/offers/{offerId}/accept
+GET    /api/v1/cart
+GET    /api/v1/cart/summary
+POST   /api/v1/cart/items
+DELETE /api/v1/cart/items/{itemId}
+GET    /api/v1/cart/items/{itemId}/delivery-options
+PUT    /api/v1/cart/items/{itemId}/delivery
+POST   /api/v1/checkouts
+GET    /api/v1/checkouts/{checkoutId}
+POST   /api/v1/checkouts/{checkoutId}/payment
+POST   /api/v1/checkouts/{checkoutId}/confirm
+POST   /api/v1/checkouts/{checkoutId}/cancel
 ```
 
----
-
-## Reject Offer
-
-```http
-POST /api/v1/offers/{offerId}/reject
-```
-
----
-
-## Counter Offer
-
-```http
-POST /api/v1/offers/{offerId}/counter
-```
-
----
-
-# 8. Cart APIs
-
-## View Cart
-
-```http
-GET /api/v1/cart
-```
-
----
-
-## Add Item
-
-```http
-POST /api/v1/cart/items
-```
-
----
-
-## Remove Item
-
-```http
-DELETE /api/v1/cart/items/{id}
-```
-
----
-
-## Checkout
-
-```http
-POST /api/v1/cart/checkout
-```
+`POST /cart/checkout` of the first design is `POST /checkouts`. Delivery options list the couriers from Shiprocket serviceability (cheapest first, with Cheapest and Fastest marked) with the Admin markup added; the server re-quotes at checkout and compares the buyer's expected shipping cost.
 
 ---
 
 # 9. Order APIs
 
-## Create Order
-
-```http
-POST /api/v1/orders
-```
-
----
+Built (Sprint 5 and 6). Orders are created by the checkout, one per cart item; there is no `POST /orders` for clients.
 
 ## Get Orders
 
@@ -474,17 +453,20 @@ POST /api/v1/orders
 GET /api/v1/orders?role=BUYER|SELLER&filter=ACTIVE|COMPLETED|CANCELLED|RETURNED&page=0&size=20
 ```
 
+History window 2 years; page size limit is an Admin setting (`ORDER_PAGE_SIZE`).
+
 ---
 
-## Get Order
+## Get Order and Tracking
 
 ```http
-GET /api/v1/orders/{id}
+GET /api/v1/orders/{orderId}
+GET /api/v1/orders/{orderId}/tracking
 ```
 
 ---
 
-## Cancel Order
+## Cancel Order (Planned, Sprint 7)
 
 ```http
 POST /api/v1/orders/{id}/cancel
@@ -492,11 +474,16 @@ POST /api/v1/orders/{id}/cancel
 
 ---
 
-## Confirm Receipt
+## Buyer Receipt and Confirmation (US-030, US-031)
 
 ```http
-POST /api/v1/orders/{id}/confirm-receipt
+GET    /api/v1/orders/{orderId}/receipt
+POST   /api/v1/orders/{orderId}/receipt/proofs
+DELETE /api/v1/orders/{orderId}/receipt/proofs/{proofId}
+POST   /api/v1/orders/{orderId}/confirm-receipt
 ```
+
+The buyer confirms within a window (`confirm_by`) or the order is auto-confirmed by `OrderAutoConfirmJob`; the request is idempotent through a key.
 
 ---
 
@@ -505,7 +492,7 @@ POST /api/v1/orders/{id}/confirm-receipt
 The buyer of the order only, while the failed delivery can still be rescheduled (Sprint 6 LLD H.3 and H.9).
 
 ```http
-GET /api/v1/orders/{orderId}/delivery-reschedule
+GET  /api/v1/orders/{orderId}/delivery-reschedule
 POST /api/v1/orders/{orderId}/delivery-reschedule   {date, slot, phone?, addressLine2?, landmark?}
 ```
 
@@ -517,20 +504,29 @@ The POST answers with the order's tracking and its new estimate. The refusals ar
 
 ---
 
-## Seller Incoming Orders (US-112)
+## Seller Incoming Orders and Fulfilment (US-112, US-026, US-027)
 
-All three endpoints return only the caller's own orders and require an `ACTIVE` account.
+All endpoints return only the caller's own orders and require an `ACTIVE` account.
 
 ```http
-GET /api/v1/seller/orders?bucket=NEW|PACKING|SCHEDULED|SHIPPED&page=0&size=20
-GET /api/v1/seller/orders/summary
+GET  /api/v1/seller/orders?bucket=NEW|PACKING|SCHEDULED|SHIPPED&page=0&size=20
+GET  /api/v1/seller/orders/summary
 POST /api/v1/seller/orders/{orderId}/start-packing
+GET  /api/v1/seller/orders/{orderId}/packing
+POST /api/v1/seller/orders/{orderId}/packing/proofs
+DELETE /api/v1/seller/orders/{orderId}/packing/proofs/{proofId}
+POST /api/v1/seller/orders/{orderId}/packing/complete
+GET  /api/v1/seller/orders/{orderId}/pickup
+GET  /api/v1/seller/orders/{orderId}/pickup/options
+POST /api/v1/seller/orders/{orderId}/pickup
+POST /api/v1/seller/orders/{orderId}/pickup/reschedule
+POST /api/v1/seller/orders/{orderId}/mark-handed-over
 ```
 
 * `GET /seller/orders` is paginated (`page`, `size`, `totalElements`, `totalPages` in `metadata`), ordered New, Packing, Scheduled, Shipped, newest first inside each bucket; `bucket` is optional and filters to one bucket.
 * `GET /seller/orders/summary` returns the four counts and the total, used by the page header, the count tiles and the Profile badge.
 * `POST /seller/orders/{orderId}/start-packing` moves the order from `SHIPPING_MODE_SELECTED` to `SELLER_PACKING_PENDING`; repeating it on an order that is already packing returns the same result.
-* Each order carries an `actions` list decided by the server (`START_PACKING`, `REJECT`, `CONTINUE_PACKING`, `SCHEDULE_PICKUP`, `VIEW_SCHEDULE`, `VIEW_PICKUP_DETAILS`). Packing proof (US-026), pickup scheduling (US-027) and seller cancellation (US-059) use their own endpoints.
+* Each order carries an `actions` list decided by the server (`START_PACKING`, `REJECT`, `CONTINUE_PACKING`, `SCHEDULE_PICKUP`, `VIEW_SCHEDULE`, `VIEW_PICKUP_DETAILS`). Seller cancellation (US-059) is not built.
 * Each order also carries `deliveryMode` (`DELIVERY` or `SELF_PICKUP`); self-pickup orders are listed like any other New order and the app marks them "Self Pickup by Buyer".
 * Errors: `ERROR_ORDER_ACTION_NOT_ALLOWED` (409), `ERROR_ORDER_NOT_FOUND` (404).
 
@@ -538,303 +534,161 @@ POST /api/v1/seller/orders/{orderId}/start-packing
 
 # 10. Payment APIs
 
-## Initiate Payment
+The payment gateway provider is **not decided**; these APIs are provider-neutral and run against a mock gateway in dev.
 
 ```http
-POST /api/v1/checkouts
-POST /api/v1/checkouts/{id}/payment
+POST /api/v1/checkouts                       (start; see section 8)
+POST /api/v1/checkouts/{id}/payment          (first try and every retry)
+POST /api/v1/checkouts/{id}/confirm          (all lines Pay at Pickup: nothing paid online)
+GET  /api/v1/payments/{paymentId}
+POST /api/v1/payments/{paymentId}/checkout-result     (the app reports the gateway checkout result)
+POST /api/v1/webhooks/payment                (gateway webhook; signature check belongs to the adapter)
 ```
 
-> **Updated (2026-11-30, US-021):** replaces `POST /api/v1/payments/initiate`. The checkout is started with `POST /checkouts`, and the gateway payment for it is created with `POST /checkouts/{id}/payment`.
->
-> **Updated (2026-12-01, US-022):** a checkout of only Pay at Pickup lines has nothing to pay online; it is confirmed with `POST /checkouts/{id}/confirm` instead (Sprint 5 LLD Part F).
-
----
-
-## Retry Payment
-
-```http
-POST /api/v1/checkouts/{id}/payment
-```
-
-> **Updated (2026-11-30, US-021):** replaces `POST /api/v1/payments/{id}/retry`. The same call creates a new gateway payment for the same checkout until its deadline (attempt limit: US-075).
-
----
-
-## Payment Status
-
-```http
-GET /api/v1/payments/{id}
-```
+`POST /payments/initiate` and `POST /payments/{id}/retry` of the first design became `POST /checkouts` and `POST /checkouts/{id}/payment` (US-021). A payment belongs to a checkout and can pay for several orders. Retry attempts are limited (US-075). A reconciliation job settles payments whose webhook or result was lost.
 
 ---
 
 # 11. Escrow APIs
 
-## Create Escrow
-
-```http
-POST /api/v1/escrow/create
-```
-
----
-
-## Release Escrow
-
-```http
-POST /api/v1/escrow/{id}/release
-```
-
----
-
-## Refund Escrow
-
-```http
-POST /api/v1/escrow/{id}/refund
-```
+**None are public.** Escrow is created, held and refunded by the order, payment and shipping flows through internal services and `EscrowProviderPort` (the `internal` ledger today; the third-party provider is not decided). The first design's `/escrow/create`, `/escrow/{id}/release` and `/escrow/{id}/refund` are not built and are not planned as client APIs. Release to the seller (US-024) is an internal step after delivery confirmation.
 
 ---
 
 # 12. Shipping APIs
 
-## Schedule Pickup
+Shipping is driven by orders and the logistics partner (Shiprocket). Clients use the order endpoints in section 9 (tracking, pickup, reschedule); there are no `/shipments/*` client endpoints (the first design's `POST /shipments/{id}/pickup`, `GET /shipments/{id}/tracking` and `POST /shipments/{id}/reschedule` are not built).
 
 ```http
-POST /api/v1/shipments/{id}/pickup
+POST /api/v1/webhooks/logistics                          (partner events)
+POST /api/v1/admin/shipments/{shipmentId}/report-lost    (admin)
+POST /api/v1/admin/shipments/{shipmentId}/found          (admin)
 ```
+
+Dev-only simulation endpoints exist under `/api/v1/dev/**` in the dev and test profiles.
 
 ---
 
-## Tracking
-
-```http
-GET /api/v1/shipments/{id}/tracking
-```
-
----
-
-## Reschedule
-
-```http
-POST /api/v1/shipments/{id}/reschedule
-```
-
----
-
-# 13. Return APIs
-
-## Create Return
+# 13. Return APIs (Planned, Sprint 7)
 
 ```http
 POST /api/v1/orders/{id}/returns
-```
-
----
-
-## Approve Return
-
-```http
 POST /api/v1/returns/{id}/approve
-```
-
----
-
-## Reject Return
-
-```http
 POST /api/v1/returns/{id}/reject
 ```
 
 ---
 
-# 14. Dispute APIs
-
-## Raise Dispute
+# 14. Dispute APIs (Planned, Sprint 8)
 
 ```http
 POST /api/v1/disputes
-```
-
----
-
-## Upload Evidence
-
-```http
 POST /api/v1/disputes/{id}/evidence
-```
-
----
-
-## Appeal
-
-```http
 POST /api/v1/disputes/{id}/appeal
 ```
 
 ---
 
-# 15. Subscription APIs
+# 15. Subscription APIs (Planned, Sprint 12; seller plans built)
 
-## Available Plans
-
-```http
-GET /api/v1/plans
-```
-
----
-
-## Subscribe
+Built:
 
 ```http
-POST /api/v1/subscriptions
+GET /api/v1/plans/seller
 ```
 
----
-
-## My Subscription
-
-```http
-GET /api/v1/subscriptions/me
-```
+Planned: `GET /api/v1/plans` (all plans), `POST /api/v1/subscriptions`, `GET /api/v1/subscriptions/me`, buyer entitlement checks. Photo search currently reads the buyer plan from a development stub.
 
 ---
 
 # 16. Notification APIs
 
-## Notifications
+Built (Sprint 2, US-077 and US-131).
 
 ```http
-GET /api/v1/notifications
+GET    /api/v1/notifications
+PATCH  /api/v1/notifications/{notificationId}/read
+PATCH  /api/v1/notifications/read-all
+PUT    /api/v1/devices/push-token
+DELETE /api/v1/devices/push-token
 ```
+
+Planned: `GET` and `PATCH /api/v1/notification-preferences`.
 
 ---
 
-## Mark Read
-
-```http
-PATCH /api/v1/notifications/{id}/read
-```
-
----
-
-## Preferences
-
-```http
-GET /api/v1/notification-preferences
-PATCH /api/v1/notification-preferences
-```
-
----
-
-# 17. Support APIs
-
-## Create Ticket
+# 17. Support APIs (Planned, Sprint 11)
 
 ```http
 POST /api/v1/support/tickets
-```
-
----
-
-## Ticket Details
-
-```http
-GET /api/v1/support/tickets/{id}
-```
-
----
-
-## Reply
-
-```http
+GET  /api/v1/support/tickets/{id}
 POST /api/v1/support/tickets/{id}/messages
 ```
+
+The Support Console APIs for staff (`/internal/support/v1/**`, Part 8 §14.8) are a separate group.
 
 ---
 
 # 18. Admin APIs
 
-## User Management
+Built:
 
 ```http
-GET /api/v1/admin/users
+GET  /api/v1/admin/communications/threads
+GET  /api/v1/admin/communications/threads/{threadId}/messages
+GET  /api/v1/admin/communications/threads/{threadId}/calls
+GET  /api/v1/admin/communications/calls/{callId}
+GET  /api/v1/admin/communications/access-log
+POST /api/v1/admin/communications/holds
+DELETE /api/v1/admin/communications/holds/{targetType}/{targetId}
+POST /api/v1/admin/shipments/{shipmentId}/report-lost
+POST /api/v1/admin/shipments/{shipmentId}/found
+GET  /actuator/**                                   (role ADMIN)
+```
+
+Service to service (not for clients): `POST /internal/v1/search/reindex`, `GET /internal/v1/taxonomy/snapshot`, `GET /internal/v1/taxonomy/categories/{code}/ai-fields`, `POST /internal/v1/media/read-access`.
+
+Planned (Sprints 9 and 10):
+
+```http
+GET  /api/v1/admin/users
 POST /api/v1/admin/users/{id}/suspend
 POST /api/v1/admin/users/{id}/ban
-```
-
----
-
-## Listing Moderation
-
-```http
-GET /api/v1/admin/listings/review
+GET  /api/v1/admin/listings/review
 POST /api/v1/admin/listings/{id}/approve
 POST /api/v1/admin/listings/{id}/reject
+GET  /api/v1/admin/analytics
+GET, PUT /api/v1/admin/settings/discovery
 ```
+
+Support Console group (Part 8 §14.8): `/internal/support/v1/**`.
 
 ---
 
-## Analytics
-
-```http
-GET /api/v1/admin/analytics
-```
-
----
 
 # 19. WebSocket APIs
 
-## Chat
+## One connection
+
+> **As built (Sprint 4 LLD, decision D1; US-130):** there is a single endpoint, `/ws/v1`, with typed events and a **single-use ticket** as the credential (`POST /api/v1/realtime/tickets`). The first design's `/ws/chat`, `/ws/notifications` and `/ws/video` are logical channels of this connection, not separate endpoints.
 
 ```text
-/ws/chat
+/ws/v1
 ```
 
-Events:
+Events used by the realtime gateway (the payload contract is in the Sprint 4 LLD):
 
 ```text
-MessageSent
-MessageReceived
-MessageRead
-TypingStarted
-TypingStopped
+chat.message.created   chat.delivered   chat.read   chat.typing   chat.thread.updated
+negotiation.updated    negotiation.offer   agreement.updated
+call.incoming          call.updated        (call signalling; media is on LiveKit)
+order.updated          badge.updated       app.state   session.close
 ```
+
+The server keeps a user's live sessions in `rt:presence:{userId}` and uses it to choose WebSocket or push delivery. Support presence context is a separate key (Part 8 §13). Voice and video media do not use this socket; they run on LiveKit.
 
 ---
 
-## Notifications
-
-```text
-/ws/notifications
-```
-
-Events:
-
-```text
-NotificationCreated
-NotificationRead
-```
-
----
-
-## Video Call Signaling
-
-> **Update (2026-11-15, Sprint 4 LLD, decision D1):** `/ws/video` is not a separate endpoint. Call signalling is a logical channel of the single `/ws/v1` connection (typed events, single-use ticket). Calls run on LiveKit (2026-11-22).
-
-```text
-/ws/video
-```
-
-Events:
-
-```text
-CallStarted
-CallAccepted
-CallRejected
-CallEnded
-```
-
----
 
 # 20. External Integrations
 
@@ -901,6 +755,8 @@ Server-side validation endpoint: https://oauth2.googleapis.com/tokeninfo
 
 ## Apple Sign-In
 
+> **Not built** (no backend endpoint and no mobile package). The design below is the plan for the iOS release.
+
 ### Purpose
 
 Optional convenience login for iOS users (mandatory alongside Google Sign-In per App Store guideline 4.8).
@@ -940,25 +796,22 @@ Stable user identifier: sub claim (not email — email may be hidden)
 
 ## Provider
 
-Initial:
+**Not decided.** The product owner has not selected the payment gateway or the escrow account provider. The earlier candidates (Razorpay first, Cashfree later) are candidates only and nothing in the code or the shared telemetry names a vendor.
+
+Built:
 
 ```text
-Razorpay
-```
-
-Future:
-
-```text
-Cashfree
+Payment gateway port (adapter selected by PAYMENT_PROVIDER): mock adapter (dev, test) and UnconfiguredPaymentGateway (default when unset)
+Escrow: EscrowProviderPort, ESCROW_PROVIDER=internal (the platform's own ledger)
 ```
 
 ---
 
 ## Uses
 
-* Listing Plans
-* Buyer Subscriptions
-* Escrow Payments
+* Escrow payments for orders (built against the mock)
+* Listing plan payments (built against the mock, US-117)
+* Buyer subscriptions (Planned)
 
 ---
 
@@ -968,6 +821,8 @@ Cashfree
 POST /api/v1/webhooks/payment
 ```
 
+Events are stored in `payment_gateway_events` for duplicate detection and reconciliation. The signature check and event mapping belong to the future adapter.
+
 ---
 
 # 22. Logistics Integration
@@ -975,18 +830,19 @@ POST /api/v1/webhooks/payment
 ## Providers
 
 ```text
-Shiprocket
-Delhivery
-Blue Dart
+Shiprocket (built, the only partner)
+Delhivery, Blue Dart: not planned for the MVP (couriers are reached through Shiprocket)
 ```
 
 ---
 
 ## Capabilities
 
-* Pickup
-* Tracking
-* Reverse Pickup
+* Serviceability and quotes
+* Shipment booking and pickup scheduling
+* Tracking (webhook and polling fallback)
+* Failed-delivery (NDR) reschedule and return to origin
+* Reverse pickup (Planned, Sprint 7)
 
 ---
 
@@ -996,9 +852,10 @@ Blue Dart
 POST /api/v1/webhooks/logistics
 ```
 
-> **Update (2026-11-28, US-122 built):** Shiprocket is the only partner built, behind `LogisticsPartnerPort` (`valuex.shipping.provider` = `stub`, `mock` or `shiprocket`). The webhook is public and checks the header `x-api-key` against `SHIPROCKET_WEBHOOK_TOKEN` in constant time (401 when wrong, body limit 64 KB); events are stored raw in `shipment_events` and applied by a job, with polling as the fallback. Reverse pickup is not built (Sprint 7). Details: Sprint 6 LLD C.14.
+> **Built (2026-11-28, US-122):** Shiprocket is behind `LogisticsPartnerPort` (`valuex.shipping.provider` = `stub`, `mock` or `shiprocket`). The webhook is public and checks the header `x-api-key` against `SHIPROCKET_WEBHOOK_TOKEN` in constant time (401 when wrong, body limit 64 KB); events are stored raw in `shipment_events` and applied by a job, with polling as the fallback. The Shiprocket account and sandbox exist but the integration had not been exercised against them when US-122 was built, so the `mock` courier and the `stub` quote are used until credentials are set. Details: Sprint 6 LLD C.14.
 
 ---
+
 
 # 23. Communication Integration
 
@@ -1029,6 +886,8 @@ LiveKit (in-app calls only)
 
 # 24. WhatsApp Integration
 
+**Planned, not built** (no code exists).
+
 ## Provider
 
 ```text
@@ -1047,73 +906,62 @@ Meta WhatsApp Business API
 
 # 25. Email Integration
 
-## Provider
+OTP and verification email go through **MSG91** (the same OTP widget as SMS, built). Other transactional email (notifications) has only a `mock` adapter. The provider is decided (AWS Deployment Plan); the adapter is US-149:
 
 ```text
-AWS SES
-```
-
-or
-
-```text
-SendGrid
+Amazon SES (not built)
 ```
 
 ---
 
 # 26. SMS Integration
 
-## Provider
+## OTP (built)
 
 ```text
-MSG91
+MSG91 OTP Widget (SMS and email); the backend verifies the access token
 ```
 
-or
+## Other SMS (notifications)
+
+Only a `mock` adapter is built (for example the final-rejection SMS, which waits for provider template approval). Provider:
 
 ```text
-AWS SNS
+MSG91 (expected) or AWS SNS: not decided for non-OTP SMS
 ```
+
+## Push (built)
+
+Firebase Cloud Messaging, section 16 and Part 5 §10.
 
 ---
 
 # 27. AI Service Integration
 
-## Listing AI
+## Listing AI (built)
 
 ```text
-Generate Metadata
-Generate Pricing
+Generate metadata, category and price range through the backend: POST /api/v1/listings/{id}/ai-suggestions -> valuex-ai POST /ai/v1/listings/suggest
 ```
 
 ---
 
-## Visual Search
+## Visual Search (built as Vision AI + OpenSearch)
 
 ```text
-Image preprocessing
-Embedding generation
-pgvector candidate retrieval
-Listing aggregation
-OpenSearch filtering
-Hybrid re-ranking
+Buyer photo (multipart, in memory) -> backend -> valuex-ai POST /ai/v1/search/photo/analyze
+Category candidates and attributes -> query builder -> OpenSearch -> eligibility recheck in PostgreSQL -> ranked results
 ```
 
-Internal AI endpoints:
+Embedding generation, pgvector retrieval and re-ranking with embeddings are deferred, and with them `POST /internal/v1/visual-search`, `POST /internal/v1/embeddings/images` and `POST /internal/v1/visual-index/reindex`.
 
-```http
-POST /internal/v1/visual-search
-POST /internal/v1/embeddings/images
-POST /internal/v1/visual-index/reindex
-```
-
-Clients never call AI services or pgvector directly.
+Clients never call AI services directly. valuex-ai calls the backend only through `/internal/v1/**` (taxonomy and media read access).
 
 ---
 
 # 28. Media APIs
 
-Media APIs expose media resources, not provider internals.
+Media APIs expose media resources, not provider internals. Built (Sprint 2). The buyer's photo-search image does not use these APIs (it is sent to the search endpoint and never stored). valuex-ai obtains short-lived read access to listing photos through the internal `POST /internal/v1/media/read-access`.
 
 ```http
 POST   /api/v1/media/uploads
@@ -1215,12 +1063,14 @@ Shipping
 Tracking
 ```
 
+**Status (2026-12-06):** the Sprint 0 to 6 backend and mobile stories are built apart from the items below, plus photo search (US-039 to US-041). Not yet built inside the MVP scope: payment release to the seller (US-024), the platform fee display and payout stories (US-025, US-072, US-133), a real payment gateway and escrow provider (not decided), the Shiprocket sandbox exercise, call enablement (needs LiveKit per environment), Apple Sign-In, and all deployment and infrastructure work. Deployment to Dev, Staging and Prod and the observability foundation are Sprint 6A, and the Google Play and App Store release (with account deletion and Sign in with Apple) is Sprint 6B; both run before the MVP release.
+
 ---
 
 ## Target Duration
 
 ```text
-16 Weeks
+18 Weeks
 ```
 
 ---
@@ -1324,11 +1174,15 @@ Enabled gradually.
 
 | Risk               | Impact | Mitigation         |
 | ------------------ | ------ | ------------------ |
-| Payment Failure    | High   | Retry + Webhooks   |
-| Search Scale       | High   | OpenSearch         |
-| Fraud              | High   | AI + Moderation    |
-| Video Storage Cost | Medium | Auto-delete policy |
-| AI Cost            | Medium | Quotas             |
+| Payment Failure    | High   | Retry, webhooks, reconciliation job, late-payment refunds (built against the mock) |
+| Payment gateway and escrow provider not decided | High | Provider-neutral ports; decision needed before launch; integration, settlement and compliance work follows the choice |
+| Search Scale       | High   | OpenSearch with outbox indexing and reconciliation |
+| Fraud              | High   | Rate limits, rule-based checks, Trust & Safety review now; AI scoring in Sprint 9 |
+| Video Storage Cost | Low    | Nothing is recorded or stored (decision D24); calls are on LiveKit, whose usage cost applies |
+| AI Cost            | Medium | Model cascade with cheapest-first tiers, per-tier cost accounting, daily photo-search quota |
+| Shiprocket account and sandbox not yet exercised | Medium | `mock` and `stub` providers until credentials are set; resumable booking; event store |
+| Observability not yet built | Medium | Part 8 design and stories OBS-US-002 and OBS-US-003 (Sprint 6A) before production |
+| Mobile TLS pinning and root detection not built | Medium | US-109 (Sprint 9) |
 
 ---
 
@@ -1428,14 +1282,17 @@ Kafka
 Generated Documents:
 
 ```text
-01-Executive-Summary.md
+01-High-Level-Architecture.md
 02-Backend-Architecture.md
 03-Data-Architecture.md
 04-AI-Architecture.md
 05-Frontend-Architecture.md
 06-Security-Deployment-DevOps.md
 07-API-Integrations-Release-Risk.md
+08-Observability-Supportability.md        (added 2026-12-06)
 ```
+
+Revision 1.1 (2026-12-06) reconciled parts 01 to 07 with the built code and the Sprint LLDs and adopted the observability design as part 08.
 
 ---
 
@@ -1444,8 +1301,8 @@ Generated Documents:
 ## Frontend
 
 ```text
-Flutter
-React
+Flutter (built)
+React (web and admin: not started)
 ```
 
 ---
@@ -1453,7 +1310,7 @@ React
 ## Backend
 
 ```text
-Spring Boot
+Spring Boot 4.2 modular monolith (Java 21, Maven)
 ```
 
 ---
@@ -1461,7 +1318,7 @@ Spring Boot
 ## AI
 
 ```text
-Python FastAPI
+Python FastAPI (valuex-ai): listing AI and photo analysis built
 ```
 
 ---
@@ -1472,8 +1329,8 @@ Python FastAPI
 PostgreSQL
 Redis
 OpenSearch
-pgvector
-Cloudflare R2 + CDN
+Amazon S3 + CloudFront
+(pgvector deferred)
 ```
 
 ---
@@ -1481,28 +1338,41 @@ Cloudflare R2 + CDN
 ## Infrastructure
 
 ```text
-Docker
-Kubernetes
-Terraform
-GitHub Actions
+Docker (built)
+AWS ECS with Fargate and Terraform (Sprint 6A, not built)
+GitHub Actions (CI built)
 ```
 
 ---
 
-## Monitoring
+## Observability (Part 8)
 
 ```text
-Prometheus
-Grafana
-ELK
-OpenTelemetry
+OpenTelemetry / ADOT
+AWS CloudWatch, Application Signals, X-Ray, CloudTrail
+PostHog
+Firebase Crashlytics and Performance
+Langfuse (selective)
+Grafana k6
+Support Console (React Admin)
+```
+
+(Prometheus, Grafana dashboards and the ELK stack of the first design are replaced.)
+
+---
+
+## External Providers
+
+```text
+MSG91 (OTP), Google Sign-In, Shiprocket, LiveKit, Firebase Cloud Messaging, Amazon S3 and CloudFront, Vision model providers
+Payment gateway and escrow provider: not decided
 ```
 
 ---
 
 # HLD Package Complete
 
-This concludes the complete ValueX High Level Design package and provides sufficient detail to proceed to:
+This package provides the design baseline for:
 
 1. Technical Story Decomposition
 2. OpenAPI Specification Generation
@@ -1511,3 +1381,4 @@ This concludes the complete ValueX High Level Design package and provides suffic
 5. Sprint-wise Development
 6. AI-assisted Code Generation
 7. CI/CD Implementation
+8. Observability implementation (OBS-US-001, OBS-US-002)

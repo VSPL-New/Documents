@@ -2,13 +2,15 @@
 
 # Part 5 – Mobile Architecture (Flutter) & Web Architecture (React)
 
-> **Update (2026-10-25, category taxonomy):** The mobile app gains a 3-level category picker (popular first, then Others), a dynamic Item Details form driven by the category's listing schema (required fields, optional fields under "More details", labels from the Metadata Dictionary), a Real Estate intent prompt (Buy, Rent or Lease) before prices are shown, and a Home Browse row of up to 15 popular L1 categories. Category and attribute names come from the server in English. In Dev builds the plan page shows "Plan is under revision until US-119". The admin web gains category, attribute, option and AI-setting screens (US-121).
+> **Revision 1.1 (2026-12-06), reconciled with the built `valuex-mobile` (Flutter, in active development) and the Sprint LLDs.** The mobile app is built through Sprint 6 plus photo search; **`valuex-web` (React web and Admin portal) is not started**, so sections 12 to 16 are the intended design, not built code. The mobile app shows the name **JustQlic** to users. Client observability (PostHog, Crashlytics, Firebase Performance, correlation headers, replay masking, presence) is defined in Part 8 §8 and §13 and replaces section 18 below; none of it is built yet.
+>
+> The 2026-10-25 taxonomy note is built: a 3-level category picker (popular first, then Others), a dynamic Item Details form driven by the category's listing schema (required fields, optional fields under "More details", labels from the Metadata Dictionary), a Real Estate intent prompt (Buy, Rent or Lease) before prices are shown, and a Home Browse row of up to 15 popular L1 categories. Category and attribute names come from the server in English. The admin web gains category, attribute, option and AI-setting screens (US-121, Sprint 10).
 
-**Document Version:** 1.0
-**Product:** ValueX
-**Mobile Stack:** Flutter + Dart
-**Web Stack:** React + TypeScript
-**State Management:** Riverpod (Mobile), Redux Toolkit (Web)
+**Document Version:** 1.1
+**Product:** ValueX (user-facing name: JustQlic)
+**Mobile Stack:** Flutter (>= 3.22) + Dart (>= 3.4)
+**Web Stack:** React + TypeScript (not started)
+**State Management:** Riverpod 3 with code generation (Mobile), Redux Toolkit (Web, intended)
 **Architecture Style:** Clean Architecture + Feature-Based Modular Structure
 
 ---
@@ -40,15 +42,19 @@ Mobile --> Gateway
 Web --> Gateway
 Admin --> Gateway
 
-Mobile --> Firebase
-Web --> Firebase
+Mobile --> FCM[Firebase Cloud Messaging: built]
+Mobile --> LiveKit[LiveKit media: built, calls]
+Mobile --> MSG91[MSG91 OTP widget: built]
 
-Mobile --> Analytics
-Web --> Analytics
-Admin --> Analytics
+Mobile --> PostHog[PostHog: planned, Part 8]
+Web --> PostHog
+Admin --> PostHog
+Mobile --> Crashlytics[Firebase Crashlytics and Performance: planned]
 
 Gateway --> Backend[Spring Boot Backend]
 ```
+
+"API Gateway" is the backend edge of `valuex-backend` (Part 2 §6); there is no separate gateway process. Realtime events (chat, offers, calls, order updates) arrive over one WebSocket connection to `/ws/v1`.
 
 ---
 
@@ -180,44 +186,29 @@ OrderRepository
 
 # 4. Flutter Folder Structure
 
+Built structure:
+
 ```text
 lib/
-
+├── main.dart, app.dart
 ├── core
-│   ├── config
-│   ├── constants
-│   ├── theme
-│   ├── networking
-│   ├── security
-│   ├── utils
-│   └── widgets
-
-├── features
-
-│   ├── auth
-│   ├── profile
-│   ├── listing
-│   ├── search
-│   ├── communication
-│   ├── negotiation
-│   ├── cart
-│   ├── order
-│   ├── payment
-│   ├── shipping
-│   ├── return
-│   ├── dispute
-│   ├── subscription
-│   ├── support
-│   ├── notification
-
-├── navigation
-
-├── localization
-
-├── analytics
-
-└── main.dart
+│   ├── config, constants, theme, utils, widgets
+│   ├── network      (Dio ApiClient, interceptors, token refresher, error mapping, session events)
+│   ├── routing      (go_router, route names, route guard)
+│   ├── security     (secure storage, screen protection)
+│   ├── storage, otp (MSG91 widget wrapper), push (FCM), realtime (/ws/v1 client)
+├── features         (each with data / domain / presentation)
+│   ├── splash, onboarding, auth, account_security, profile, address
+│   ├── home, search, voice_search, photo_search, saved_searches, saved_listings
+│   ├── listing, listing_view
+│   ├── chat, calls, communication_safety, negotiation, buy_now
+│   ├── cart, checkout, payment, order
+│   ├── notifications, settings
+├── l10n             (app_en.arb, app_hi.arb, generated localizations)
+└── observability    (planned, Part 8 §24.1)
 ```
+
+Differences from the first design: `navigation` is `core/routing`; `localization` is `l10n`; `communication` is split into `chat`, `calls` and `communication_safety`; `shipping` has no feature of its own (tracking, pickup and reschedule screens live under `order`); `return`, `dispute`, `subscription` and `support` are not built yet.
 
 ---
 
@@ -286,15 +277,17 @@ orderProvider
 
 # 6. Navigation Architecture
 
-## Bottom Navigation
+## Bottom Navigation (as built)
 
 ```text
 Home
 Search
 Sell
-Orders
+Chats
 Profile
 ```
+
+**Chats** is the fourth tab (the first design had Orders there). "My Orders" and "Sold Orders" are opened from the Profile hub, as is Incoming Orders for sellers. The Sell tab opens the listing flow as a pushed route and sends a signed-out user to Create Account.
 
 ---
 
@@ -335,26 +328,47 @@ daily alert in Notifications, opens `/search/saved?id=...`, which rebuilds the r
 
 ---
 
-### Sell
+### Sell (built)
 
 ```text
-Create Listing
- → Upload Images
- → AI Suggestions
+Create Listing (photos)
+ → AI Suggestions (category, details)
+ → Category picker (L1, L2, L3)
+ → Item Details (dynamic form from the category schema, pickup address, packed size)
+ → Preview Listing
  → Plan Selection
- → Publish
+ → Review and Submit (restricted-item check, Trust & Safety review)
+ → Listing Submitted
+My Listings (edit, close)
 ```
 
 ---
 
-### Orders
+### Orders (built; opened from Profile)
 
 ```text
-Order List
+My Orders (filters) / Sold Orders (seller)
  → Order Details
  → Tracking
- → Return
- → Dispute
+ → Confirm Receipt (receipt photos) / Reschedule failed delivery
+ → Return (Planned)
+ → Dispute (Planned)
+Incoming Orders (seller)
+ → Pack & Upload Proof → Schedule Pickup → Mark handed over
+```
+
+### Cart and Checkout (built)
+
+```text
+Cart (delivery or self-pickup per line, courier choice)
+ → Checkout: summary → payment (mock gateway until a provider is chosen) → result
+Buy Now from the listing or an accepted offer
+```
+
+### Photo Search (built)
+
+```text
+Photo Search landing (camera or gallery) → results with chips, filters and sort → edit chips (no new Vision call)
 ```
 
 ---
@@ -387,16 +401,17 @@ The shared address component (search field, verification, state picker) is not u
 
 # 7. Mobile Screen Inventory
 
-## Authentication
+## Authentication (built)
 
 ```text
 Splash
 Onboarding
 Mobile Verification
-OTP Verification
+OTP Verification (MSG91 OTP widget; the app sends and verifies, the backend checks the token)
 Create Your Profile (avatar, name, optional gender, verified email and phone, terms)
 Aadhaar Verification
-Login
+Login (mobile OTP, Google Sign-In; Apple Sign-In is not built)
+Account Security (sessions, email and mobile change)
 ```
 
 ---
@@ -432,12 +447,13 @@ Checkout
 
 ---
 
-## Communication
+## Communication (built)
 
 ```text
-Chat
-Voice Call
-Video Call
+Chats list, Chat thread (images, offers and counter-offers in the thread, delivery and read state)
+Voice Call, Video Call (LiveKit, in-app only; off until the environment enables calls)
+Block and Report
+Offers received, Negotiation, Price agreement
 ```
 
 ---
@@ -462,9 +478,9 @@ Subscription Management
 Photo Search
 ```
 
-Photo and evidence uploads use the backend Media API to obtain short-lived direct upload authorization. Clients never receive permanent Cloudflare R2 credentials and never construct provider bucket/key names directly.
+Listing photos, packing proof and receipt photos use the backend Media API to obtain short-lived direct upload authorization. Clients never receive permanent object storage credentials and never construct provider bucket/key names directly.
 
-Photo Search supports camera capture or gallery selection, preview/retake, upload progress, entitlement/paywall feedback, no-result recovery, and filters for price, location/distance, condition, and seller rating. Query images are uploaded as private temporary media and are not displayed through public URLs.
+Photo Search supports camera capture or gallery selection, preview and retake, upload progress, quota and paywall feedback, no-result recovery, editable interpretation chips, and filters and sort for price, city and state, condition and seller rating (there is no distance ranking). The buyer's photo is sent directly to `POST /api/v1/search/photo` as multipart and is **not uploaded as media, stored or shown through any URL**; the server holds it in memory for the request only.
 
 ---
 
@@ -513,7 +529,9 @@ Backend API
 
 # 9. Offline Strategy
 
-## Cached Locally
+**Not built.** The app currently stores only the session tokens (secure storage) and small preferences on the device (for example the language and the chosen Home place, which is never sent to the server as an address). It does not cache lists or queue offline actions; failures show the standard error states in section 21. The design below remains the target and is not scheduled.
+
+## Cached Locally (target)
 
 * User profile
 * Saved items
@@ -523,7 +541,7 @@ Backend API
 
 ---
 
-## Offline Actions Queue
+## Offline Actions Queue (target)
 
 ```text
 Save Listing Draft
@@ -538,8 +556,10 @@ Support Ticket Draft
 ## Technology
 
 ```text
-Firebase Cloud Messaging
+Firebase Cloud Messaging (built, US-131)
 ```
+
+The app registers its token with `PUT /api/v1/devices/push-token`; `DELETE /api/v1/devices/push-token` removes it. The backend sends through FCM only when the user has no live realtime session (presence). Android is verified; iOS is ready and waits for the Apple developer account. In-app notifications (`GET /api/v1/notifications`) are the system of record; push is a delivery channel.
 
 ---
 
@@ -588,22 +608,25 @@ Flutter Secure Storage
 
 Store:
 
-* JWT
-* Refresh Token
+* JWT access token
+* Refresh Token (single use, rotated on every refresh)
 * Device ID
 
 ---
 
 ## Security Controls
 
-* SSL Pinning
-* Root Detection
-* Jailbreak Detection
-* Screenshot Protection (Sensitive Screens)
+* Screenshot protection on sensitive screens: **built** (`screen_protector`, reference counted; Aadhaar today, payment and bank screens as they are built)
+* SSL Pinning: **Planned** (US-109, Sprint 9)
+* Root Detection: **Planned** (US-109)
+* Jailbreak Detection: **Planned** (US-109)
+* Store compliance checks run in CI (`tool/check_store_compliance.sh`)
 
 ---
 
 # 12. Web Application Architecture
+
+> **Not started.** `valuex-web` contains only a README. Stack, state management, translation format and routing below are the intended design and may change when web work begins (the translation file format is explicitly undecided). The web app and the Admin Portal (which also hosts the Support Console, Part 8 §14) are the next frontend builds after the Sprint 10 admin stories. The backend already allows the web origin (`CORS_ORIGIN_WEB`) and the admin origin (`CORS_ORIGIN_ADMIN`).
 
 ## Technology Stack
 
@@ -761,7 +784,7 @@ Revenue
 | App Startup    | < 3 sec |
 | Screen Load    | < 1 sec |
 | Search Results | < 2 sec |
-| Photo Search   | < 2 sec |
+| Photo Search   | New photo: p95 < 4 sec to first results; chip edit, filter, paging: p95 < 800 ms (Sprint 13 LLD D10) |
 
 ---
 
@@ -778,7 +801,9 @@ Revenue
 
 # 18. Frontend Analytics
 
-## Events
+> **Replaced by Part 8 §8 (approved observability design).** Product analytics, funnels and session replay use **PostHog** (identified by the internal user id, never mobile or email); crashes and ANRs use **Firebase Crashlytics**; performance uses **Firebase Performance**; every API call carries `x-correlation-id`, `x-journey-session-id`, `x-client-platform` and `x-client-version`; navigation emits a standard `screen_viewed` event; replay masks OTP, Aadhaar, address, bank and payment screens; the app sends a presence heartbeat for the Support Console. None of this is built yet (story OBS-US-002 and later client stories). The event names below are the first-design list; the standard taxonomy in Part 8 §8.1 supersedes them (for example `UserLoggedIn` becomes `user_login_succeeded`).
+
+## Events (first design, superseded)
 
 ### Authentication
 
@@ -917,6 +942,8 @@ All premium and AI features must support:
 Feature Toggle
 ```
 
+Built toggles are server-side configuration that the app reads from API behaviour: `CALLS_ENABLED` (calls answer 503 `ERROR_CALLS_UNAVAILABLE` and the app shows "coming soon"), `CHECKOUT_ENABLED`, `VALUEX_AI_ENABLED` and Admin-managed settings. A general remote feature-flag service is not built.
+
 Examples:
 
 ```text
@@ -936,7 +963,7 @@ AI Assistant
 ### Android
 
 ```text
-Google Play Store
+Google Play Store (release: US-138, US-139; Sprint 6B)
 ```
 
 ---
@@ -944,7 +971,7 @@ Google Play Store
 ### iOS
 
 ```text
-Apple App Store
+Apple App Store (release: US-138, US-140; Sprint 6B)
 ```
 
 ---
@@ -972,9 +999,11 @@ React Build
 
 ### Mobile
 
-* Unit Tests
-* Widget Tests
-* Integration Tests
+* `flutter analyze --fatal-infos`
+* Unit Tests and Widget Tests with line coverage of hand-written code at or above 85% (`tool/check_coverage.sh`, mobile CI)
+* Integration Tests (`integration_test`)
+* Generated provider files must match a clean `build_runner` run (CI regenerates and diffs)
+* Store compliance static check; Android and iOS debug builds in CI
 
 ---
 
