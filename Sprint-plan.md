@@ -289,11 +289,11 @@ Deploy ValueX to Dev, Staging and Prod on AWS (ECS with Fargate, Terraform) and 
 | US-136     | Continuous Deployment to Dev, Staging and Prod             | infra, backend, ai, mobile | 8 | US-134          |
 | OBS-US-002 | Telemetry Alignment (OpenTelemetry, canonical logs, `valuex.` metrics) | backend, ai, infra | 13 | US-134 |
 | OBS-US-003 | Mobile Analytics, Crash and Performance Telemetry          | mobile               | 8  | OBS-US-002             |
-| OBS-US-004 | AI Observability with Langfuse                             | ai                   | 3  | OBS-US-002             |
+| US-149     | Notification Email through Amazon SES                      | backend, infra       | 3  | US-134                 |
 | OBS-US-005 | k6 Performance Tests and Release Gates                     | infra, backend       | 5  | US-137                 |
 | US-137     | Staging and Production Environments and Go-Live Readiness  | infra, backend       | 13 | US-134, US-135, US-136 |
 
-Story points are proposals (68 SP).
+Story points are proposals (68 SP). Detailed design and open decisions: [AWS Deployment Plan](HLD/JustQlic_AWS_Deployment_Plan_v1.0.md). OBS-US-004 (Langfuse) is not scheduled because Langfuse is disabled at launch.
 
 ## Exit Criteria
 
@@ -320,8 +320,9 @@ Release JustQlic on Google Play and the Apple App Store. Added 2026-12-07; US-10
 | US-138 | Store Submission Readiness                   | mobile, backend | 8  | US-098, US-132, US-137         |
 | US-139 | Release to Google Play                       | mobile, infra   | 5  | US-136, US-137, US-138         |
 | US-140 | Release to Apple App Store                   | mobile, infra   | 8  | US-102, US-136, US-137, US-138 |
+| US-148 | Minimum App Version and Forced Update        | mobile, backend | 3  | US-137                         |
 
-New story points are proposals (31 SP in total).
+New story points are proposals (34 SP in total).
 
 ## Needed from the product owner
 
@@ -601,7 +602,7 @@ Add advanced features and optimize platform.
 | S5     | Cart, Checkout & Payments           | 13      | 62* | 2 weeks  |
 | S6     | Shipping & Delivery                 | 12      | 62  | 2 weeks  |
 | S6A    | Deployment & Observability          | 8       | 68* | 2 weeks  |
-| S6B    | App Store Release                   | 5       | 31* | 2 weeks  |
+| S6B    | App Store Release                   | 6       | 34* | 2 weeks  |
 | S7     | Order Cancellation & Returns        | 6       | 34  | 2 weeks  |
 | S8     | Ratings & Disputes                  | 5       | 27  | 2 weeks  |
 | S9     | Trust & Safety                      | 9       | 52* | 2 weeks  |
@@ -611,11 +612,13 @@ Add advanced features and optimize platform.
 | S13    | AI Photo Search                     | 3       | 26  | 2 weeks  |
 | S14    | Localization & Compliance           | 3       | 21  | 2 weeks  |
 | S15    | Enhancement & Optimization          | 4       | 23  | 2 weeks  |
-| **Total** | **18 Sprints (36 weeks)** | **140** | **808*** | **36 weeks** |
+| **Total** | **18 Sprints (36 weeks)** | **141** | **811*** | **36 weeks** |
 
 \* Deployment and observability (2026-12-07): Sprint 6A adds 8 stories (68 SP) and Sprint 10 adds OBS-US-001 (13 SP); all proposed.
 
 \* App store release (2026-12-07): Sprint 6B adds US-138 to US-140 (21 SP, proposed) and takes US-102 (from Sprint 1) and US-098 (from Sprint 14).
+
+\* AWS Deployment Plan alignment (2026-12-08): US-149 (3 SP) replaces OBS-US-004 in Sprint 6A, and US-148 (3 SP) is added to Sprint 6B.
 
 \* Category taxonomy (2026-10-25): US-006 is rewritten and raised from 3 to 13 SP (Sprint 2 and total points +10). Added US-118 (5) and US-120 (8) in Sprint 3, US-122 (13) in Sprint 6, and US-119 (5) and US-121 (8) in Sprint 10. Story points for these are proposals.
 
@@ -623,7 +626,7 @@ Add advanced features and optimize platform.
 
 ## Coverage
 
-### Stories Planned: 140 / 124 total user stories
+### Stories Planned: 141 / 124 total user stories
 
 **Planned in Sprints:**
 - All MVP core stories (US-001 to US-059): ✅ 59 stories
@@ -648,9 +651,9 @@ Add advanced features and optimize platform.
 - Listing Preview (US-123): ✅ 1 story (Sprint 2, implementation plan approved 2026-11-08; not implemented; points TBD)
 - Category Taxonomy (US-118 to US-122): ✅ 5 stories (US-118 and US-120 in Sprint 3, US-122 in Sprint 6, US-119 and US-121 in Sprint 10)
 
-- Deployment and Observability (US-134 to US-137, OBS-US-001 to OBS-US-005): 9 stories (8 in Sprint 6A, OBS-US-001 in Sprint 10)
-- App Store Release (US-138 to US-140): 3 stories (Sprint 6B)
-- Written but not scheduled (2026-12-07): US-141 to US-147 and OBS-US-006
+- Deployment and Observability (US-134 to US-137, US-149, OBS-US-001 to OBS-US-003, OBS-US-005): 9 stories (8 in Sprint 6A, OBS-US-001 in Sprint 10)
+- App Store Release (US-138 to US-140, US-148): 4 stories (Sprint 6B)
+- Written but not scheduled (2026-12-07): US-141 to US-147, OBS-US-004 and OBS-US-006
 
 **Not Yet Planned (Future Backlog):**
 - US-061: Screen Reader Compatibility (merged into US-099)

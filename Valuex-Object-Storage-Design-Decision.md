@@ -1,6 +1,6 @@
 # ValueX Storage Design Decision
 
-> **Superseded in part (2026-12-07):** media storage is **Amazon S3** delivered through **Amazon CloudFront**, not Cloudflare R2 and Cloudflare CDN, and the Backblaze B2 review no longer applies. The rest of this decision (S3-compatible abstraction, private evidence, signed access, variants, bucket layout, lifecycle) still holds. See HLD Parts 3 and 6 and US-135.
+> **Superseded in part (2026-12-07):** media storage is **Amazon S3** delivered through **Amazon CloudFront**, not Cloudflare R2 and Cloudflare CDN, and the Backblaze B2 review no longer applies. The rest of this decision (S3-compatible abstraction, private evidence, signed access, variants, bucket layout, lifecycle) still holds, with bucket names `justqlic-{env}-*` and region `ap-south-1` (AWS Deployment Plan). See HLD Parts 3 and 6 and US-135.
 
 **Document Type:** Architecture Decision / Implementation Design Input\
 **Status:** Approved for implementation planning\

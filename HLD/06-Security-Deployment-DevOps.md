@@ -507,7 +507,7 @@ Range:
 
 # 12. Infrastructure Architecture
 
-> **Status:** built today are the Dockerfiles, `docker-compose.yml` for local development and GitHub Actions CI. The cloud layout below is the AWS target (ECS with Fargate, Terraform; decided 2026-12-07) and is not provisioned. It is built in Sprint 6A (US-134 to US-137).
+> **Status:** built today are the Dockerfiles, `docker-compose.yml` for local development and GitHub Actions CI. The cloud layout below is the AWS target (ECS with Fargate, Terraform; decided 2026-12-07) and is not provisioned. It is built in Sprint 6A (US-134 to US-137). **The detailed design is the AWS Deployment Plan ([JustQlic_AWS_Deployment_Plan_v1.0.md](JustQlic_AWS_Deployment_Plan_v1.0.md)):** region `ap-south-1`; one AWS Organization with `nonprod` and `prod` accounts; DNS stays at Hostinger (`justqlic.com`); Amazon SES for notification email; Secrets Manager; lowest cost first, single-AZ at launch. Its open decisions (section 17 there, including the Prod budget) are not settled by this document.
 
 ## Cloud Layout (target)
 
@@ -608,10 +608,11 @@ PostgreSQL (RDS)
 Redis (ElastiCache)
 OpenSearch
 S3 buckets, CORS, lifecycle rules and CloudFront distributions
-Load Balancer, WAF, DNS
+Load Balancer, WAF (DNS records are added by hand at Hostinger)
 CloudWatch log groups, dashboards, alarms, SNS topics
 ADOT collector, IAM roles, CloudTrail
-Secrets Manager / SSM parameters
+Secrets Manager
+SES (notification email)
 ```
 
 `valuex-infra` holds docs only today (for example `docs/calls.md` for LiveKit setup).
@@ -654,11 +655,11 @@ Not used: background jobs run inside the backend (section 12).
 
 # 16. Deployment Topology (replaces "Kubernetes Strategy")
 
-Target Fargate task counts for production (sizes are set in US-137):
+Fargate task counts for production at launch (proposed in the AWS Deployment Plan):
 
 ```text
-valuex-backend: 3 replicas
-valuex-ai: 2 replicas (stateless)
+valuex-backend: 1 task, autoscaling to 2
+valuex-ai: 1 task, autoscaling to 2 (stateless)
 ```
 
 The first design listed Kubernetes deployments and a `valuex-workers` deployment; neither is adopted (ECS with Fargate, no separate workers).
@@ -798,12 +799,14 @@ Many are built as counters today (`cart.*`, `checkout.*`, `payment.*`, `order.li
 
 # 26. Disaster Recovery
 
+Production targets (AWS Deployment Plan ([JustQlic_AWS_Deployment_Plan_v1.0.md](JustQlic_AWS_Deployment_Plan_v1.0.md))). Recovery from a regional outage is not in scope.
+
 ## RPO
 
 Recovery Point Objective
 
 ```text
-15 Minutes
+24 Hours
 ```
 
 ---
@@ -813,7 +816,7 @@ Recovery Point Objective
 Recovery Time Objective
 
 ```text
-2 Hours
+4 Hours
 ```
 
 ---
@@ -832,20 +835,20 @@ Daily
 
 ---
 
-### Incremental Backup
+### Before a Release
 
 ```text
-15 Minutes
+Manual snapshot when the release has a migration; restore test each quarter
 ```
 
 ---
 
 ## Object Storage
 
-### Replication
+### Protection
 
 ```text
-Amazon S3 environment-isolated buckets with versioning and replication/DR configuration
+Amazon S3 environment-isolated buckets (justqlic-{env}-*) with versioning and lifecycle rules; no cross-region copy
 ```
 
 Object storage is private by default. Active listing derivatives are delivered through CloudFront using controlled, versioned variant URLs. Transaction, return, support, dispute, and photo-search input objects require authorization and short-lived signed access.
@@ -856,12 +859,12 @@ Infrastructure as code must manage S3 buckets, CloudFront distributions, access 
 
 # 28. High Availability
 
-> Targets for the AWS deployment; nothing is provisioned yet (see section 12).
+> Launch design from the AWS Deployment Plan ([JustQlic_AWS_Deployment_Plan_v1.0.md](JustQlic_AWS_Deployment_Plan_v1.0.md)): lowest cost first, Multi-AZ added later. Nothing is provisioned yet.
 
 ## Backend
 
 ```text
-3 Replicas
+1 task, autoscaling to 2 (proposed)
 ```
 
 ---
@@ -869,9 +872,7 @@ Infrastructure as code must manage S3 buckets, CloudFront distributions, access 
 ## PostgreSQL
 
 ```text
-Primary
-+
-Read Replica
+Single-AZ instance, no read replica
 ```
 
 ---
@@ -879,7 +880,7 @@ Read Replica
 ## Redis
 
 ```text
-Redis Cluster
+Single node, no replica
 ```
 
 ---

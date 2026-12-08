@@ -6306,7 +6306,7 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 
 ## Observability & Supportability
 
-> **Added (2026-12-06, scheduled 2026-12-07):** from the approved observability design, [HLD Part 8](HLD/08-Observability-Supportability.md) (source: `HLD/JustQlic_Observability_HLD_v2.2.md`). The IDs follow the design's own naming (`OBS-US-nnn`). OBS-US-002 to OBS-US-005 are in Sprint 6A and OBS-US-001 is in Sprint 10; story points are proposals. Rules applied: the built code wins where it exists; payment gateway and escrow provider are not decided, so nothing below names one. Metric prefix is `valuex.`; the API error envelope and `ERROR_*` codes stay as built.
+> **Added (2026-12-06, scheduled 2026-12-07):** from the approved observability design, [HLD Part 8](HLD/08-Observability-Supportability.md) (source: `HLD/JustQlic_Observability_HLD_v2.2.md`). The IDs follow the design's own naming (`OBS-US-nnn`). OBS-US-002, OBS-US-003 and OBS-US-005 are in Sprint 6A, OBS-US-001 is in Sprint 10, and OBS-US-004 and OBS-US-006 are not scheduled; story points are proposals. Rules applied: the built code wins where it exists; payment gateway and escrow provider are not decided, so nothing below names one. Metric prefix is `valuex.`; the API error envelope and `ERROR_*` codes stay as built.
 
 ### OBS-US-001: Support Console, Correlated User Troubleshooting
 > **Sprint 10 (13 SP, proposed).** It depends on `valuex-web` (React Admin, not started), on admin login and roles (US-053, US-054) and on the correlation work of OBS-US-002.
@@ -6458,7 +6458,7 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 ---
 
 ### OBS-US-004: AI Observability with Langfuse
-> **Sprint 6A (3 SP, proposed).**
+> **Not scheduled (3 SP, proposed).** Langfuse is disabled at launch (AWS Deployment Plan).
 
 **As a** platform engineer
 **I want** each AI model call traced with its model, cost, latency and outcome
@@ -6483,7 +6483,7 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 **So that** a slow build is not released
 
 **Acceptance Criteria:**
-- Given a release candidate in Staging
+- Given a release candidate and a temporary scaled-up copy of Staging
 - When the k6 suite runs (sign-in, search, listing details, checkout, chat, photo search)
 - Then results are compared with the targets in HLD Part 8 and a breach blocks promotion to Prod
 - And external providers are mocked or in sandbox, so no real message, call, shipment or payment is created
@@ -6509,7 +6509,7 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 
 ## Deployment & Environments
 
-> **Added (2026-12-07), Sprint 6A.** Decisions: AWS ECS with Fargate, Terraform, Amazon S3 with CloudFront. The AWS region is not decided and must be chosen before US-134 starts. Story points are proposals.
+> **Added (2026-12-07), Sprint 6A. Updated (2026-12-08) to the [AWS Deployment Plan](HLD/JustQlic_AWS_Deployment_Plan_v1.0.md)**, which holds the detailed design and the open decisions (section 17 there). Decisions: region `ap-south-1`, `nonprod` and `prod` accounts, ECS with Fargate, Terraform, Amazon S3 with CloudFront. Story points are proposals.
 
 ### US-134: AWS Foundation and Dev Environment
 > **Sprint 6A (13 SP, proposed).**
@@ -6521,12 +6521,13 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 **Acceptance Criteria:**
 - Given `valuex-infra`
 - When Terraform is applied for `dev`
-- Then it creates the network, load balancer with TLS and WAF, ECS cluster with Fargate services for `valuex-backend` and `valuex-ai`, ECR, RDS PostgreSQL, ElastiCache Redis, OpenSearch (Amazon OpenSearch Service, proposed), S3, Secrets Manager or SSM, IAM and CloudTrail
+- Then it creates the network, load balancer with TLS, ECS cluster with Fargate services for `valuex-backend` and `valuex-ai`, ECR, RDS PostgreSQL, ElastiCache, Amazon OpenSearch Service, S3, SES, Secrets Manager, IAM, and budget alerts in `ap-south-1`
 - And valuex-ai is reachable only from the backend
 - And no secret is stored in the repository or in plain task definitions
-- And Terraform state is remote, locked and separate per environment
+- And Terraform state is remote in S3 with locking, and is applied by a GitHub Actions pipeline with approval
+- And the DNS records Terraform outputs are added by hand at Hostinger
 
-**Dependencies:** AWS account and region; domain name
+**Dependencies:** the AWS Organization and accounts (created by the product owner); `justqlic.com` DNS access at Hostinger; domain-name and shared-data-store decisions (D-01, D-10)
 
 ---
 
@@ -6540,7 +6541,8 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 **Acceptance Criteria:**
 - Given the `ObjectStoragePort`
 - Then an S3 configuration replaces the Cloudflare R2 provider (adapter name, properties and defaults), using the ECS task role instead of static keys
-- And buckets are private and environment-isolated, with CORS and lifecycle rules
+- And buckets are named `justqlic-{env}-*`, private and environment-isolated, with CORS and lifecycle rules
+- And existing `storage_provider = 'r2'` records are handled
 - And listing variants are delivered through CloudFront; evidence stays private with short-lived signed access
 - And uploads, variant generation and AI media reads work unchanged for the app
 - And local development keeps the S3-compatible RustFS store
@@ -6560,12 +6562,15 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 **Acceptance Criteria:**
 - Given a merge to `main` that passes CI
 - Then the backend and AI images are pushed to ECR and deployed to Dev
-- And the same image is promoted to Staging and then Prod, each with a manual approval (proposed)
+- And the same image digest is promoted to Staging and then Prod, never rebuilt; Prod needs approval
+- And CI adds image and dependency scanning
+- And Android has `dev`, `staging` and `prod` flavors with different application ids
 - And GitHub Actions uses short-lived AWS credentials (OIDC), not stored access keys
 - And database migrations run once per deployment and a failed health check rolls the service back
 - And mobile builds per environment point to that environment's API and Firebase project
 
 **Out of scope:** Play Store and App Store release (US-139, US-140); web deployment (US-147)
+**Open:** GitHub Free cannot enforce reviewer approval on private repositories (D-05)  
 **Dependencies:** US-134
 
 ---
@@ -6580,14 +6585,36 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 **Acceptance Criteria:**
 - Given the Terraform of US-134
 - Then Staging and Prod are created with separate data, secrets and telemetry projects
-- And Prod has the replica counts, database backups, recovery objectives (RPO 15 minutes, RTO 2 hours) and alarms of HLD Part 6, and a restore has been tested
+- And Prod is single-AZ at launch with daily database backups, recovery objectives RPO 24 hours and RTO 4 hours, WAF and alarms, and a restore has been tested and timed
+- And Staging is a smaller copy of Prod that uses provider sandboxes or stubs, because mock modes are refused there
 - And every scheduled job is confirmed safe with more than one backend instance
 - And no mock, sandbox or dev-only provider or endpoint is active in Prod
 - And the MSG91 widget has send limits and country restrictions set
 - And the go-live checklist records each provider as ready or blocked
 
 **Known blockers for a live MVP:** payment gateway and escrow provider not decided; only a sandbox Aadhaar adapter is built; Shiprocket sandbox exercise and LiveKit per environment are pending
+**Open:** the estimated Prod cost is above the INR 10,000 monthly ceiling (D-03)  
 **Dependencies:** US-134, US-135, US-136
+
+---
+
+### US-149: Notification Email through Amazon SES
+> **Sprint 6A (3 SP, proposed).** Added 2026-12-08: the AWS Deployment Plan chooses SES; only a mock adapter is built.
+
+**As a** user
+**I want** notification emails to reach me
+**So that** I do not miss important events
+
+**Acceptance Criteria:**
+- Given `valuex.notification.email-provider` is `ses`
+- Then an adapter behind `EmailNotificationPort` sends through Amazon SES using the ECS task role
+- And bounces and complaints are recorded and a bounced address is not retried
+- And the mock adapter is used only in dev and test
+- And OTP email stays with MSG91
+
+**Edge Cases:** SES still in sandbox; send quota reached; invalid address
+**Validation Rules:** no email address in logs; a send failure never fails the user action
+**Dependencies:** US-134; verified `justqlic.com` identity and SES production access
 
 ---
 
@@ -6674,6 +6701,26 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 **Edge Cases:** App Review rejection; in-app purchase rules questioned for listing plans or premium subscriptions (confirm before submission); certificate expiry
 **Validation Rules:** signing material only in a secret store; only a Prod configuration build is released
 **Dependencies:** US-102, US-098, US-136, US-137, US-138; Apple Developer account (iOS work is on hold for it today)
+
+---
+
+### US-148: Minimum App Version and Forced Update
+> **Sprint 6B (3 SP, proposed).** Added 2026-12-08: needed before the first Prod release (AWS Deployment Plan §13.4).
+
+**As a** platform
+**I want** to require users on an unsupported app version to update
+**So that** old builds do not call APIs that have changed
+
+**Acceptance Criteria:**
+- Given a minimum supported version configured per platform and environment
+- When the app starts or returns to the foreground below that version
+- Then it shows a blocking update screen with a link to its store
+- And a supported version is not interrupted
+- And the minimum can be changed without releasing a new app
+
+**Edge Cases:** the check fails or the phone is offline (the app continues); a staged rollout where the new version is not yet offered to the user
+**Validation Rules:** the minimum is never set higher than the version available to all users; the backend stays compatible with at least the last two released versions
+**Dependencies:** US-137; US-139, US-140 for the store links
 
 ---
 
@@ -6792,7 +6839,7 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 
 ## End of User Stories Document
 
-**Total User Stories:** 153  
+**Total User Stories:** 155  
 **Coverage:** Full PRD_ValueX_v1.4 alignment + Flutter Implementation Notes  
 **Version:** 3.19 (Updated 2026-11-02) — US-010 is now View/Edit/Delete My Listings: the My Listings screen (Figma Make design) is part of the story, views and chats show 0 until US-067, and sold listings are never deleted; added US-124 (Pause and Resume Listing), US-125 (Relist Listing) and US-126 (Sold Listing Details), placeholders; sold listings are read-only with no Edit or Delete, and tapping a sold listing opens its sale details (US-126); US-123 also covers paused, sold and expired listings; live listings: the L3 category is locked and photos can be added (10 in total) or deleted except the main one; added US-127 (Listing Archival and Retention), placeholder. Version 3.18 (Updated 2026-10-31) — Added US-123 (Preview Listing, placeholder); US-009 gains the "listing under review" confirmation page with a Preview button. Version 3.17 (Updated 2026-10-25) — Category taxonomy: rewrote US-006 (one L3 category from the marketplace taxonomy and a category-driven Item Details form; multi-category tagging dropped); added US-118 (Real Estate Listing Specifics), US-119 (Category-wise Listing Plans), US-120 (OpenSearch Setup and Listing Indexing), US-121 (Admin - Categories, Attributes, Options and AI Settings) and US-122 (Shiprocket Delivery Integration); update notes added to the affected stories; price maximum raised to ₹10,00,00,000. Version 3.16 (Updated 2026-10-16) — Added US-116 (Admin - Manage Seller Listing Plans and Tax Settings) and US-117 (Payment Gateway Integration); listing plans, features and prices are dynamic (US-008, US-078, US-009): Basic is paid at ₹49 with no free plan, prices include GST, and a plan set to zero is free. Version 3.15 (Updated 2026-10-16) — Added US-115 (Listing Lifecycle Notifications); plan validity starts at publication and a seller gets 3 review attempts, then a refund (US-008, US-009, US-078, US-084). Version 3.14 (Updated 2026-10-16) — Added US-114 (Listing Item Details Entry) from the Figma Make Item Details and Set Your Price screens; US-004 minimum raised to 2 photos; the Trust and Safety review (US-084) runs after plan payment and before publication. Version 3.13 (Updated 2026-10-15) — Design change: Sign Up no longer asks for an address or date of birth and gender is optional (US-001, US-003, US-088); an address is first saved when the user buys with home delivery (US-020) or posts an item to sell (US-004), with an optional name (Home, Office, custom); Home offers only "Use my current location" and "Use my saved location" and never enters or verifies an address (US-111, US-011, US-108); added the My Addresses placeholder (US-113) and the Account row in the Profile hub (US-103); US-012 and US-027 cross-reference the pickup address. Version 3.12 (Updated 2026-10-12) — Added US-112 (Seller Incoming Orders) from the Figma Make Profile > Incoming Orders screen; US-103, US-026, US-027, US-059 and US-090 cross-reference it. Product owner decisions on urgent, reject penalty, self-pickup and order reference recorded in US-112; US-111 scheduled in Sprint 3. Version 3.11 (2026-10-11) — US-101 Flutter Implementation Notes updated to the delivered Google sign-in, and the returning-user flow now applies the account-standing check. Version 3.10 (2026-10-10): US-107 Flutter Implementation Notes updated to the delivered mobile refresh behaviour. Version 3.9 (2026-10-09): US-106 Flutter Implementation Notes updated to the delivered mobile Sign In. Version 3.8 (2026-10-08): Added US-111 (Home Page). Version 3.7 (2026-10-07): Added US-110 (Registration UI Accessibility and Readability Review). Version 3.6 (2026-10-05): Added US-109 (Mobile App Security Hardening); US-001 amended (terms and consent at Sign Up, `SIGNUP_PENDING` state, Sign Up step with profile and address). Version 3.5 (2026-10-05): Added US-108 (Address Entry with Google Places Autocomplete and Address Verification). Version 3.4 (2026-08-12): Added US-106 (Mobile OTP Login for Returning Users) and US-107 (Access Token Refresh), gaps identified when tracing the backend's actual returning-user API flow
 

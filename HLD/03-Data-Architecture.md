@@ -822,11 +822,11 @@ Business modules depend on a shared `ObjectStoragePort`; provider SDK calls are 
 ## Buckets
 
 ```text
-valuex-{env}-listing-media
-valuex-{env}-evidence
-valuex-{env}-profile-media
-valuex-{env}-search-input
-valuex-{env}-support-media
+justqlic-{env}-listing-media
+justqlic-{env}-evidence
+justqlic-{env}-profile-media
+justqlic-{env}-search-input
+justqlic-{env}-support-media
 
 {env} = dev | staging | prod
 ```
@@ -991,18 +991,13 @@ Partition by thread creation date.
 
 # 12. Backup Strategy
 
+> Production target from the AWS Deployment Plan ([JustQlic_AWS_Deployment_Plan_v1.0.md](JustQlic_AWS_Deployment_Plan_v1.0.md)); nothing is provisioned.
+
 ## PostgreSQL
 
-### Full Backup
-
 ```text
-Daily
-```
-
-### Incremental
-
-```text
-Every 15 Minutes
+Daily automated backups (retention not decided)
+Manual snapshot before every release that has a migration
 ```
 
 ---
@@ -1011,7 +1006,7 @@ Every 15 Minutes
 
 ```text
 Versioned Storage
-Cross Region Replication
+No cross-region copy
 ```
 
 ---
@@ -1070,10 +1065,12 @@ ab***@gmail.com
 
 # 15. Data Recovery Objectives
 
+Production targets (AWS Deployment Plan ([JustQlic_AWS_Deployment_Plan_v1.0.md](JustQlic_AWS_Deployment_Plan_v1.0.md))).
+
 ### RPO
 
 ```text
-15 Minutes
+24 Hours
 ```
 
 Maximum data loss.
@@ -1083,7 +1080,7 @@ Maximum data loss.
 ### RTO
 
 ```text
-2 Hours
+4 Hours
 ```
 
 Maximum recovery time.

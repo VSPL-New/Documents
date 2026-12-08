@@ -906,10 +906,10 @@ Meta WhatsApp Business API
 
 # 25. Email Integration
 
-OTP and verification email go through **MSG91** (the same OTP widget as SMS, built). Other transactional email (notifications) has only a `mock` adapter; the provider is not chosen:
+OTP and verification email go through **MSG91** (the same OTP widget as SMS, built). Other transactional email (notifications) has only a `mock` adapter. The provider is decided (AWS Deployment Plan); the adapter is US-149:
 
 ```text
-AWS SES or SendGrid (undecided)
+Amazon SES (not built)
 ```
 
 ---
@@ -1181,7 +1181,7 @@ Enabled gradually.
 | Video Storage Cost | Low    | Nothing is recorded or stored (decision D24); calls are on LiveKit, whose usage cost applies |
 | AI Cost            | Medium | Model cascade with cheapest-first tiers, per-tier cost accounting, daily photo-search quota |
 | Shiprocket account and sandbox not yet exercised | Medium | `mock` and `stub` providers until credentials are set; resumable booking; event store |
-| Observability not yet built | Medium | Part 8 design and stories OBS-US-001 and OBS-US-002 before production |
+| Observability not yet built | Medium | Part 8 design and stories OBS-US-002 and OBS-US-003 (Sprint 6A) before production |
 | Mobile TLS pinning and root detection not built | Medium | US-109 (Sprint 9) |
 
 ---

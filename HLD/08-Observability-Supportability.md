@@ -1047,7 +1047,7 @@ Stories created from this design (in `Documents/user-stories.md`; scheduled in `
 - **OBS-US-001** Support Console, Correlated User Troubleshooting (phase 4): Sprint 10, with the admin console it depends on.
 - **OBS-US-002** Telemetry Alignment: replace the Prometheus, Logstash and Prometheus-client based setup with the OpenTelemetry, canonical-log and `valuex.` metrics design (phases 1 and 3): Sprint 6A.
 - **OBS-US-003** Mobile analytics, crash and performance telemetry (phase 2, mobile): Sprint 6A. Web is OBS-US-006.
-- **OBS-US-004** AI observability with Langfuse (phase 5): Sprint 6A.
+- **OBS-US-004** AI observability with Langfuse (phase 5): not scheduled; Langfuse is disabled at launch.
 - **OBS-US-005** k6 performance tests and release gates (phase 6): Sprint 6A.
 - **OBS-US-006** Web and Admin analytics (phase 2, web): not scheduled.
 
@@ -1111,16 +1111,19 @@ Production-ready when all pass:
 | Infrastructure as code | Terraform |
 | Media storage and delivery | Amazon S3 behind CloudFront (replaces Cloudflare R2 and CDN; US-135) |
 | PostHog hosting | PostHog Cloud |
+| Region | `ap-south-1` |
+| Search hosting | Amazon OpenSearch Service |
+| Langfuse | Disabled at launch (`LANGFUSE_ENABLED=false`) |
+| Alerts at launch | Email through SNS |
 | Mobile and email OTP | Keep the MSG91 widget flow for launch (recommendation, delegated by the product owner). MSG91 dashboard send limits and country restrictions are a production go-live check (US-137). Revisit if there is SMS abuse, or support cannot diagnose OTP failures from client events and token-verification telemetry |
 | Scheduling | Sprint 6A (deployment and observability) and Sprint 6B (app store release) before the MVP release; OBS-US-001 in Sprint 10 |
 
 ## 29.3 Open items (not decided; no assumption made)
 
 1. Payment gateway and escrow provider.
-2. AWS region.
-3. PostHog Cloud region, data-residency approval, and privacy and legal approval of replay and trace retention.
-4. Langfuse hosting (cloud or self-hosted).
-5. OpenSearch hosting (Amazon OpenSearch Service is proposed in US-134).
+2. PostHog Cloud region, data-residency approval, and privacy and legal approval of replay and trace retention.
+3. Langfuse hosting (cloud or self-hosted), when it is turned on.
+4. Application Signals and X-Ray outside Prod (the AWS Deployment Plan proposes off in Dev and Staging), and its other open decisions in section 17.
 
 ---
 

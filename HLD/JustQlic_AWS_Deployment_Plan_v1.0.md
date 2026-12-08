@@ -48,7 +48,7 @@
 | Object storage | Cloudflare R2 (`CloudflareR2ObjectStorageAdapter`, `OBJECT_STORAGE_PROVIDER=r2`) | S3 + CloudFront | The adapter already uses the AWS SDK `S3Client`, endpoint, region and path-style settings. Needed: run it against real S3 (blank endpoint, region `ap-south-1`, path-style off), use the **task IAM role** instead of `OBJECT_STORAGE_ACCESS_KEY_ID` and `SECRET_ACCESS_KEY`, and decide how existing `storage_provider = 'r2'` rows are handled. Update `Valuex-Object-Storage-Design-Decision.md` |
 | Search | Local OpenSearch 2.17.1 | Amazon OpenSearch Service | Backend already takes `OPENSEARCH_URIS`, `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD`. Use fine-grained access control with an internal user |
 | Realtime | WebSocket via the backend | Same, through the ALB | Set the ALB idle timeout above the app ping interval; confirm the ping interval in the realtime gateway |
-| Observability | Not deployed | ADOT sidecar, CloudWatch, Application Signals, X-Ray | Implement `OBS-US-001` and the repo-level work in the observability HLD section 24 |
+| Observability | Not deployed | ADOT sidecar, CloudWatch, Application Signals, X-Ray | Implement `OBS-US-002` and the repo-level work in the observability HLD section 24 |
 | Web | "React container" in the HLD | See decision D-04 | Static hosting on S3 + CloudFront is cheaper than a container if the web apps are single-page apps |
 | Spring profiles | `dev`, `staging`, `prod` exist | Dev on `dev`, Staging on `staging`, Prod on `prod` | Mock providers (courier, payment, Aadhaar sandbox, Google mock, photo-search entitlement stub) are refused outside `dev` and `test`. Staging therefore needs real sandbox providers or the `stub` modes (decision D-07) |
 
@@ -627,7 +627,7 @@ Severity levels, alert routing (email only for now) and the post-incident review
 | W1 | valuex-backend | Run the media adapter against S3 with IAM role credentials; add a provider name that is not `r2` or document that `r2` means any S3-compatible store; migration plan for old `storage_provider` rows |
 | W2 | valuex-backend | Health check endpoint for ALB and ECS (use `/actuator/health`; confirm it does not leak details in `prod`, it does not) |
 | W3 | valuex-backend | Verify TLS settings for Redis (in-transit) and OpenSearch (HTTPS and basic auth) |
-| W4 | valuex-backend, valuex-ai | JSON logging, OpenTelemetry, correlation filter, metrics as in the observability HLD (`OBS-US-001`) |
+| W4 | valuex-backend, valuex-ai | JSON logging, OpenTelemetry, correlation filter, metrics as in the observability HLD (`OBS-US-002`) |
 | W5 | valuex-backend | Audit every `@Scheduled` job for multi-instance safety before running more than one Prod task |
 | W6 | valuex-backend | Staging behaviour: decide which providers run in `staging` because mock modes are refused there |
 | W7 | valuex-backend, valuex-ai | Replace per-start random internal keys with persistent secrets (`INTERNAL_API_KEY`, `AI_GATEWAY_API_KEY`) |
