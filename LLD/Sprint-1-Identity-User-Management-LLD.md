@@ -1356,7 +1356,7 @@ too — see §9.6.
 Unchanged from the original design: `GET /api/v1/users/me/account-security` returns a static
 `deleteAccountUrl` (`/api/v1/users/me/deletion-request`) pointing at the deletion flow, but the
 deletion flow itself (eligibility checks against active orders/disputes, 30-day grace period) is
-**US-063 / US-098, built in Sprint 14** — those domains don't exist yet. The mobile Account
+**US-063 / US-098, built in Sprint 6B** (moved from Sprint 14 on 2026-12-07) — those domains don't exist yet. The mobile Account
 Security screen renders the "Delete My Account" row from day one; tapping it before Sprint 14
 ships shows "This feature is coming soon."
 

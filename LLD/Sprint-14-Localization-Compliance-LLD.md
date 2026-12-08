@@ -4,7 +4,7 @@
 **Product:** ValueX (user-facing name JustQlic)
 **Sprint:** Sprint 14 - Localization & Compliance
 **Stories Covered in this version:** US-044
-**Stories still to be designed in this document:** US-097, US-098, US-099
+**Stories still to be designed in this document:** US-097, US-099 (US-098 moved to Sprint 6B on 2026-12-07)
 **Repos:** valuex-mobile (US-044 web half is a follow-up story)
 
 **Change Log:**

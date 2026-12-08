@@ -57,7 +57,6 @@ Allow users to register and login via multiple auth methods, verify identity, an
 | US-106 | Mobile OTP Login for Returning Users        | backend, mobile | 5  | US-001     |
 | US-107 | Access Token Refresh                        | backend, mobile | 5  | US-106     |
 | US-101 | Google Sign-In (Optional Convenience Login) | backend, mobile | 5  | US-001     |
-| US-102 | Apple Sign-In (Optional Convenience Login)  | backend, mobile | 5  | US-001     |
 | US-002 | One Account Per User Enforcement            | backend         | 3  | US-001     |
 | US-003 | User Profile Management                     | backend, mobile | 5  | US-001     |
 | US-103 | Profile Hub / Account Menu Navigation       | backend, mobile | 5  | US-003     |
@@ -275,6 +274,69 @@ Enable fulfillment workflow.
 
 ---
 
+# Sprint 6A - Deployment & Observability
+
+## Goal
+
+Deploy ValueX to Dev, Staging and Prod on AWS (ECS with Fargate, Terraform) and make it observable ([HLD Part 8](HLD/08-Observability-Supportability.md)) before the MVP release. Added 2026-12-07; numbered 6A so that Sprints 7 to 15 keep their numbers.
+
+## Stories
+
+| ID         | Story                                                      | Repo                 | SP | Dependency             |
+| ---------- | ---------------------------------------------------------- | -------------------- | -- | ---------------------- |
+| US-134     | AWS Foundation and Dev Environment (Terraform, ECS Fargate) | infra               | 13 | S0-006                 |
+| US-135     | Media Storage on Amazon S3 and CloudFront                  | backend, infra       | 5  | US-134                 |
+| US-136     | Continuous Deployment to Dev, Staging and Prod             | infra, backend, ai, mobile | 8 | US-134          |
+| OBS-US-002 | Telemetry Alignment (OpenTelemetry, canonical logs, `valuex.` metrics) | backend, ai, infra | 13 | US-134 |
+| OBS-US-003 | Mobile Analytics, Crash and Performance Telemetry          | mobile               | 8  | OBS-US-002             |
+| OBS-US-004 | AI Observability with Langfuse                             | ai                   | 3  | OBS-US-002             |
+| OBS-US-005 | k6 Performance Tests and Release Gates                     | infra, backend       | 5  | US-137                 |
+| US-137     | Staging and Production Environments and Go-Live Readiness  | infra, backend       | 13 | US-134, US-135, US-136 |
+
+Story points are proposals (68 SP).
+
+## Exit Criteria
+
+* Dev, Staging and Prod are created from Terraform and deployed by the pipeline
+* Media is served from Amazon S3 through CloudFront
+* A request from the app can be followed to its trace and logs by one correlation id
+* Dashboards and alarms are live; Prometheus, Logstash-specific and Grafana-style configuration is removed
+* The go-live checklist of US-137 is complete or its open blockers are accepted by the product owner
+
+---
+
+# Sprint 6B - App Store Release
+
+## Goal
+
+Release JustQlic on Google Play and the Apple App Store. Added 2026-12-07; US-102 moved here from Sprint 1 and US-098 from Sprint 14 because the stores require them.
+
+## Stories
+
+| ID     | Story                                        | Repo            | SP | Dependency                     |
+| ------ | -------------------------------------------- | --------------- | -- | ------------------------------ |
+| US-098 | Data Deletion Request (Right to Forget)      | backend, mobile | 5  | US-105                         |
+| US-102 | Apple Sign-In                                | backend, mobile | 5  | US-001                         |
+| US-138 | Store Submission Readiness                   | mobile, backend | 8  | US-098, US-132, US-137         |
+| US-139 | Release to Google Play                       | mobile, infra   | 5  | US-136, US-137, US-138         |
+| US-140 | Release to Apple App Store                   | mobile, infra   | 8  | US-102, US-136, US-137, US-138 |
+
+New story points are proposals (31 SP in total).
+
+## Needed from the product owner
+
+* Google Play and Apple Developer accounts
+* Legal text for the privacy policy and terms, and a public website to host them
+* The payment gateway, escrow and Aadhaar providers (US-145, US-146)
+
+## Exit Criteria
+
+* The app is live on both stores from a Prod build
+* Store declarations match what the app collects
+* Account deletion and Sign in with Apple work
+
+---
+
 # MVP RELEASE
 
 Includes:
@@ -391,6 +453,7 @@ Build admin dashboard and moderation tools.
 | US-116 | Admin Manage Listing Plans, Tax Settings and Discovery Settings | backend,web | 5  | US-078, US-053 |
 | US-119 | Category-wise Listing Plans      | backend,mobile,web | 5 | US-078, US-116 |
 | US-121 | Admin Categories, Attributes, Options and AI Settings | backend,web | 8 | US-006, US-053 |
+| OBS-US-001 | Support Console, Correlated User Troubleshooting | backend,web,mobile | 13 | OBS-US-002, US-053, US-054 |
 
 ## Exit Criteria
 
@@ -488,10 +551,9 @@ Add language selection (English and Hindi for MVP, English default) and complian
 | ------ | ---------------------------------------- | --------------- | -- | ---------- |
 | US-044 | Multi-Language Support (English, Hindi)  | mobile          | 5  | None       |
 | US-097 | Data Export Request (GDPR Compliance)    | backend, mobile | 5  | US-001     |
-| US-098 | Data Deletion Request (Right to Forget)  | backend, mobile | 5  | US-097     |
 | US-099 | Screen Reader and Accessibility Support  | mobile, web     | 8  | None       |
 
-Follow-up stories split out of US-044 (IDs to be assigned): web language support (after the web stack and translation file format are chosen) and the listing "Translate" toggle (after the Item Details page and a translation provider are decided).
+Follow-up stories split out of US-044: web language support (US-141), the "Translate" toggle (US-142) and server-side language preference (US-143); not scheduled.
 
 ## Exit Criteria
 
@@ -532,22 +594,28 @@ Add advanced features and optimize platform.
 | Sprint | Focus Area                          | Stories | SP  | Duration |
 | ------ | ----------------------------------- | ------- | --- | -------- |
 | S0     | Foundation & Architecture           | 8       | 41  | 2 weeks  |
-| S1     | Identity & User Management          | 13      | 59  | 2 weeks  |
+| S1     | Identity & User Management          | 12      | 54  | 2 weeks  |
 | S2     | Seller Listing Creation             | 14      | 78* | 2 weeks  |
 | S3     | Discovery & Search                  | 9       | 52  | 2 weeks  |
 | S4     | Communication & Negotiation         | 10      | 56  | 2 weeks  |
 | S5     | Cart, Checkout & Payments           | 13      | 62* | 2 weeks  |
 | S6     | Shipping & Delivery                 | 12      | 62  | 2 weeks  |
+| S6A    | Deployment & Observability          | 8       | 68* | 2 weeks  |
+| S6B    | App Store Release                   | 5       | 31* | 2 weeks  |
 | S7     | Order Cancellation & Returns        | 6       | 34  | 2 weeks  |
 | S8     | Ratings & Disputes                  | 5       | 27  | 2 weeks  |
 | S9     | Trust & Safety                      | 9       | 52* | 2 weeks  |
-| S10    | Admin Operations                    | 9       | 57* | 2 weeks  |
+| S10    | Admin Operations                    | 10      | 70* | 2 weeks  |
 | S11    | Support & Notifications             | 7       | 32  | 2 weeks  |
 | S12    | Premium Features (Buyer)            | 4       | 19  | 2 weeks  |
 | S13    | AI Photo Search                     | 3       | 26  | 2 weeks  |
-| S14    | Localization & Compliance           | 4       | 26  | 2 weeks  |
+| S14    | Localization & Compliance           | 3       | 21  | 2 weeks  |
 | S15    | Enhancement & Optimization          | 4       | 23  | 2 weeks  |
-| **Total** | **16 Sprints (32 weeks / 8 months)** | **128** | **706*** | **32 weeks** |
+| **Total** | **18 Sprints (36 weeks)** | **140** | **808*** | **36 weeks** |
+
+\* Deployment and observability (2026-12-07): Sprint 6A adds 8 stories (68 SP) and Sprint 10 adds OBS-US-001 (13 SP); all proposed.
+
+\* App store release (2026-12-07): Sprint 6B adds US-138 to US-140 (21 SP, proposed) and takes US-102 (from Sprint 1) and US-098 (from Sprint 14).
 
 \* Category taxonomy (2026-10-25): US-006 is rewritten and raised from 3 to 13 SP (Sprint 2 and total points +10). Added US-118 (5) and US-120 (8) in Sprint 3, US-122 (13) in Sprint 6, and US-119 (5) and US-121 (8) in Sprint 10. Story points for these are proposals.
 
@@ -555,7 +623,7 @@ Add advanced features and optimize platform.
 
 ## Coverage
 
-### Stories Planned: 128 / 124 total user stories
+### Stories Planned: 140 / 124 total user stories
 
 **Planned in Sprints:**
 - All MVP core stories (US-001 to US-059): ✅ 59 stories
@@ -580,6 +648,10 @@ Add advanced features and optimize platform.
 - Listing Preview (US-123): ✅ 1 story (Sprint 2, implementation plan approved 2026-11-08; not implemented; points TBD)
 - Category Taxonomy (US-118 to US-122): ✅ 5 stories (US-118 and US-120 in Sprint 3, US-122 in Sprint 6, US-119 and US-121 in Sprint 10)
 
+- Deployment and Observability (US-134 to US-137, OBS-US-001 to OBS-US-005): 9 stories (8 in Sprint 6A, OBS-US-001 in Sprint 10)
+- App Store Release (US-138 to US-140): 3 stories (Sprint 6B)
+- Written but not scheduled (2026-12-07): US-141 to US-147 and OBS-US-006
+
 **Not Yet Planned (Future Backlog):**
 - US-061: Screen Reader Compatibility (merged into US-099)
 - US-062: Data Export Request (merged into US-097)
@@ -590,7 +662,7 @@ All 109 user stories from the user-stories.md file are now covered in the sprint
 
 ## Key Milestones
 
-### MVP Release (End of Sprint 6 - Week 16)
+### MVP Release (End of Sprint 6B - Week 18)
 **Core Features:**
 - User registration with Aadhaar verification
 - AI-assisted listing creation
@@ -601,15 +673,18 @@ All 109 user stories from the user-stories.md file are now covered in the sprint
 - Escrow payments
 - End-to-end shipping and delivery
 - Order tracking
+- Deployed to Dev, Staging and Prod with observability (Sprint 6A)
+- Published on Google Play and the Apple App Store (Sprint 6B)
+- Before real use: live payment, escrow and Aadhaar providers (US-145, US-146; not scheduled)
 
-### Production Release (End of Sprint 8 - Week 20)
+### Production Release (End of Sprint 8 - Week 22)
 **Added Features:**
 - Order cancellation
 - Returns and refunds
 - Ratings and reviews
 - Dispute resolution
 
-### Full Platform (End of Sprint 15 - Week 32)
+### Full Platform (End of Sprint 15 - Week 36)
 **Complete Feature Set:**
 - Fraud detection and safety
 - Admin operations
@@ -645,7 +720,7 @@ All 109 user stories from the user-stories.md file are now covered in the sprint
 | mobile  | S1-S9, S11-S14                                       | ~65 stories |
 | web     | S0, S1, S2, S10, S14, S15                            | ~20 stories |
 | AI      | S2, S9, S13                                          | ~10 stories |
-| infra   | S0                                                   | ~5 stories  |
+| infra   | S0, S6A                                              | ~10 stories |
 
 ## Risk Areas
 
@@ -669,7 +744,7 @@ All 109 user stories from the user-stories.md file are now covered in the sprint
 ## Recommendations
 
 1. **Start with Sprint 0** - Critical foundation work
-2. **MVP Focus** - Prioritize Sprints 1-6 for fastest time to market (16 weeks)
+2. **MVP Focus** - Prioritize Sprints 1-6B for fastest time to market (18 weeks)
 3. **Parallel Development** - Mobile, backend, and web teams work concurrently
 4. **CI/CD Early** - S0-006 enables continuous delivery
 5. **API-First** - S0-007 OpenAPI framework ensures consistency

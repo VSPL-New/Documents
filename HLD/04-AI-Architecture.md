@@ -2,14 +2,16 @@
 
 # Part 4 - AI Architecture, Visual Search, Listing AI, Fraud Detection & AI Operations
 
-> **Update (2026-10-25, category taxonomy):** Listing AI classifies an item to an L1/L2/L3 taxonomy category in one stage (category codes, never free text) and prefills the attributes of that category's schema that the Metadata Dictionary marks AI-extractable (visible facts only). Confidence thresholds and the AI on/off switch are Admin configuration (US-121); when AI is off, unavailable or low-confidence the seller enters everything. Buyer photo search for MVP uses the same Vision AI service for category and attribute extraction followed by OpenSearch; **image embeddings and pgvector (sections 5.3, 5.4 ranking stage 1, 11.2) are deferred.** Restricted items follow the Restrictions sheet (section 8.1).
+> **Revision 1.1 (2026-12-06), reconciled with the built `valuex-ai` and the Sprint 2 and Sprint 13 LLDs.** Built: **Listing AI** (US-005: a tiered model cascade that classifies to the taxonomy and prefills attributes) and **buyer photo analysis** (US-039: category candidates and attributes for photo search). Everything else in this part (fraud scoring, image authenticity, restricted-item AI, support bot) is **Planned** (Sprints 9 and 11); restricted-item checks are rule based and run inside the backend (US-007). **Image embeddings and pgvector (sections 5.3, 5.4 stage 1, 11.2) are deferred.** valuex-ai has no database and is called only by the backend; observability is defined in Part 8 §10, which replaces section 12 below.
+>
+> Listing AI classifies an item to an L1/L2/L3 taxonomy category in one stage (category codes, never free text) and prefills the attributes of that category's schema that the Metadata Dictionary marks AI-extractable (visible facts only). Confidence thresholds and the AI on/off switch are Admin configuration (US-121, Sprint 10; built defaults in `valuex.ai.*` and `config/ai.yaml`); when AI is off, unavailable or low-confidence the seller enters everything.
 
-**Document Version:** 1.0  
+**Document Version:** 1.1  
 **Product:** ValueX  
-**AI Stack:** Python 3.11+, FastAPI  
-**Backend Integration:** Java Spring Boot 4.x  
-**Vector Search:** pgvector for MVP, Vector DB optional for scale  
-**Reference Scope:** PRD v1.3, User Stories v2.0, Sprint Plan v2.0, User Flow v0.2
+**AI Stack:** Python 3.11+, FastAPI, Pydantic v2, httpx  
+**Backend Integration:** Java Spring Boot 4.x over internal REST with an API key  
+**Vector Search:** deferred (pgvector only if metadata-only photo search proves insufficient)  
+**Reference Scope:** PRD v1.3, User Stories v2.0, Sprint Plan v2.0, User Flow v0.2, Sprint 2 LLD Part B, Sprint 13 LLD
 
 ---
 
@@ -21,14 +23,14 @@ AI services are implemented as independent Python services and integrated with t
 
 ## Primary AI Capabilities
 
-| AI Capability | Purpose |
-|---|---|
-| Listing AI | Suggest title, category, condition, description, price range |
-| Visual Search AI | Match buyer-uploaded images to visually similar listings |
-| Fraud Detection AI | Score suspicious listings, users, images, and behavior |
-| Image Authenticity AI | Detect duplicate, reused, edited, or watermarked images |
-| Moderation AI | Detect restricted items and inappropriate content |
-| Support AI Bot | Provide user guidance and escalate complex issues |
+| AI Capability | Purpose | Status |
+|---|---|---|
+| Listing AI | Suggest title, category, condition, description, price range, attributes | Built (US-005) |
+| Visual Search AI | Buyer photo analysis: category candidates and attributes, then OpenSearch (no embeddings in MVP) | Built (US-039 to US-041) |
+| Fraud Detection AI | Score suspicious listings, users, images, and behavior | Planned (Sprint 9) |
+| Image Authenticity AI | Detect duplicate, reused, edited, or watermarked images | Planned (Sprint 9) |
+| Moderation AI | Detect restricted items and inappropriate content | Rule based in the backend (US-007, built); AI assist planned |
+| Support AI Bot | Provide user guidance and escalate complex issues | Planned (Sprint 11) |
 
 ---
 
@@ -43,33 +45,31 @@ graph TB
     Mobile --> Backend
     Web --> Backend
 
-    subgraph AI Platform - Python
-        AIAPI[AI Gateway API - FastAPI]
-        ListingAI[Listing Intelligence Service]
-        VisualAI[Visual Search Service]
-        FraudAI[Fraud Detection Service]
-        ModerationAI[Content Moderation Service]
-        SupportAI[Support Bot Service]
-        EmbeddingWorker[Embedding Worker]
+    subgraph valuex-ai - one FastAPI service, built
+        AIAPI[FastAPI app: /ai/v1, /health]
+        ListingAI[Listing suggestion: model cascade]
+        PhotoAI[Photo analysis for search]
+        Prep[Image preparation]
     end
 
-    Backend --> AIAPI
+    Backend -->|X-Internal-Api-Key| AIAPI
     AIAPI --> ListingAI
-    AIAPI --> VisualAI
-    AIAPI --> FraudAI
-    AIAPI --> ModerationAI
-    AIAPI --> SupportAI
+    AIAPI --> PhotoAI
+    ListingAI --> Prep
+    PhotoAI --> Prep
+    ListingAI --> Models[Vision model providers, tiers in config/ai.yaml]
+    PhotoAI --> Models
 
-    ListingAI --> ModelStore[(Model Store)]
-    VisualAI --> VectorDB[(pgvector)]
-    VisualAI --> ObjectStorage[(Cloudflare R2 Media)]
-    EmbeddingWorker --> VectorDB
-    EmbeddingWorker --> ObjectStorage
+    AIAPI -->|internal API key: taxonomy, short-lived media read access| Backend
 
     Backend --> PostgreSQL[(PostgreSQL)]
     Backend --> OpenSearch[(OpenSearch)]
-    Backend --> ObjectStorage
+    Backend --> ObjectStorage[(Amazon S3 Media)]
+
+    Planned[Planned services: fraud, authenticity, moderation AI, support bot]
 ```
+
+valuex-ai holds no database, no vector store and no object-storage credentials. It never persists images. Fraud, authenticity, moderation and support-bot capabilities are added to the same service first (see section 17).
 
 ---
 
@@ -130,37 +130,36 @@ Python AI services return predictions and scores only.
 
 ### Purpose
 
-Single internal entry point for all AI capabilities.
+Single internal entry point for the AI capabilities (one FastAPI application, not a separate gateway process).
 
 ### Responsibilities
 
-- authenticate internal backend requests
-- route requests to AI sub-services
-- standardize AI responses
-- enforce timeout and fallback rules
-- record inference metadata
+- authenticate internal backend requests (`X-Internal-Api-Key`, constant-time comparison)
+- route requests to the listing and photo services
+- standardize AI responses (Pydantic models)
+- enforce timeout, retry and fallback rules per model tier
+- record inference metadata (model, tier, tokens, estimated cost)
+
+The backend side of the call (`AiGatewayClient`, `AiPhotoGatewayClient`) adds timeouts, retries and **Resilience4j circuit breakers** (settings `valuex.ai.gateway.*`); when the breaker is open the seller enters details manually and photo search shows its unavailable message.
 
 ### Tech Stack
 
 ```text
-Python
-FastAPI
-Pydantic
-Uvicorn/Gunicorn
+Python 3.11+
+FastAPI, Pydantic v2, httpx
+Uvicorn
+Pillow and pillow-heif (image preparation, HEIC)
 ```
 
-### Example Endpoints
+### Built Endpoints
 
 ```http
-POST /ai/v1/listings/suggest
-POST /ai/v1/images/embed
-POST /internal/v1/visual-search
-POST /internal/v1/embeddings/images
-POST /internal/v1/visual-index/reindex
-POST /ai/v1/fraud/listing-score
-POST /ai/v1/moderation/restricted-item-check
-POST /ai/v1/support/respond
+POST /ai/v1/listings/suggest         (internal; Listing AI)
+POST /ai/v1/search/photo/analyze     (internal; buyer photo, multipart, held in memory)
+GET  /health
 ```
+
+Clients never call these. The first design's `/ai/v1/images/embed`, `/internal/v1/visual-search`, `/internal/v1/embeddings/images` and `/internal/v1/visual-index/reindex` are deferred with embeddings. `/ai/v1/fraud/*`, `/ai/v1/moderation/*` and `/ai/v1/support/*` are Planned. The `/internal/v1/**` path on the **backend** is a different thing: the endpoints valuex-ai calls (taxonomy and media read access).
 
 ---
 
@@ -223,14 +222,16 @@ POST /ai/v1/support/respond
 }
 ```
 
-### Model Sources
+`mediaIds` carries between 2 and 10 listing photos (the example above shows one for brevity). valuex-ai fetches each photo through the backend's short-lived media read access, prepares it (resize, HEIC), and never stores it. The exact request and response contract is Sprint 2 LLD Part B.
 
-MVP may use:
+### Model Sources (built)
 
-- external multimodal LLM / vision API
-- product/category taxonomy rules
-- historical listing data
-- comparable active listings
+- A **model cascade** in `config/ai.yaml`: tiers run cheapest first; a tier's answer is accepted when it is valid, the category is an enabled L3 code and its confidence reaches that tier's threshold, otherwise the next tier runs; the last tier's answer is returned whatever its confidence. Models, providers (through an OpenAI-compatible adapter), order, thresholds, image detail and timeouts are configuration, not code
+- A hard overall limit (20 seconds) and per-tier timeouts and retries; a **shadow comparison** mode (off by default) compares the served tier with the strongest tier for quality tracking
+- Taxonomy rules: the model sees only enabled L3 codes and the AI-extractable attribute keys of the chosen category (from the backend's internal taxonomy API)
+- Token and estimated cost accounting per tier
+
+MVP does not use historical listing data or comparable active listings for price yet.
 
 Scale version may use:
 
@@ -364,13 +365,15 @@ Do not expose raw cosine similarity as a user-facing percentage. Match bands mus
 |---|---:|---|
 | Basic | 3/day | Chat |
 | Smart | 10/day | Chat + Voice |
-| Vision | Unlimited | Chat + Voice + Video |
+| Vision | Unlimited (subject to an Admin-set daily cap, `PHOTO_UNLIMITED_DAILY_CAP`) | Chat + Voice + Video |
 
-Entitlement validation is always server-side.
+Entitlement validation is always server-side. Built (US-041): the quota is reserved before the Vision call (`photo_search_usage`) and reported by `GET /api/v1/search/photo/quota`; chip edits, filters and paging use no quota. The buyer plans themselves are Sprint 12, so the plan lookup is a development stub until then (Sprint 13 LLD D13).
 
 ---
 
 # 6. Fraud Detection AI
+
+> **Planned (Sprint 9).** Nothing in sections 6, 7 and 9 is built. Section 8.1 describes the restriction list that the built rule-based check applies. Fraud actions and thresholds here follow the Sprint 9 stories; the fraud score thresholds in Part 6 §11 (50, 70, 85) and here (40, 70, 85) differ and will be reconciled by those stories.
 
 ## 6.1 Related User Stories
 
@@ -610,12 +613,15 @@ sequenceDiagram
 POST /ai/v1/listings/suggest
 ```
 
+The backend calls it from `POST /api/v1/listings/{id}/ai-suggestions` and stores the result in `listing_ai_suggestions`; the seller's accept or edit is recorded through the feedback endpoint. Illustrative contract (the built one: Sprint 2 LLD Part B):
+
 ### Request
 
 ```json
 {
   "listingId": "uuid",
-  "mediaIds": ["uuid-media-1"],
+  "sellerId": "uuid",
+  "mediaIds": ["uuid-media-1", "uuid-media-2"],
   "sellerLocation": "Bengaluru",
   "textHint": "used phone"
 }
@@ -638,7 +644,17 @@ POST /ai/v1/listings/suggest
 
 ---
 
-## 10.2 Internal Visual Search API
+## 10.2 Photo Analysis API (built) and the deferred Visual Search API
+
+Built:
+
+```http
+POST /ai/v1/search/photo/analyze      (multipart: searchId, minSidePx, image; image held in memory, size capped while read)
+```
+
+It returns category candidates (L3 codes with confidence), extracted attributes and flags (for example unclear or multiple items), plus the model and inference metadata. It does no listing retrieval: the backend builds the OpenSearch query. `INVALID_IMAGE` (422) is returned for an unreadable photo and 413 for an oversized request. Contract: Sprint 13 LLD A.7 and C.
+
+Deferred with embeddings (kept as the later-phase design):
 
 ```http
 POST /internal/v1/visual-search
@@ -720,12 +736,12 @@ POST /ai/v1/fraud/score
 
 ## 11.1 PostgreSQL
 
-Stores:
+valuex-ai does not connect to PostgreSQL. The **backend** stores what the AI returns: `listing_ai_suggestions` and `listing_ai_suggestion_feedback` (built), the interpretation and chips of a photo search in `photo_search_sessions` (built, no image), and later fraud scores and moderation outcomes (Planned).
 
-- AI request metadata
-- AI decisions
-- fraud scores
-- moderation outcomes
+Stores (backend side):
+
+- AI request metadata and decisions per feature
+- fraud scores and moderation outcomes (Planned)
 - model version references
 
 ---
@@ -743,34 +759,17 @@ Stores:
 
 ## 11.3 Object Storage
 
-Stores:
+Object storage holds listing images, proof images and dispute evidence (Part 3 §8). The buyer's photo-search image is **not** stored anywhere: it is received in memory by the backend and passed on in memory.
 
-- listing images
-- temporary private photo-search query images
-- proof images
-- dispute evidence
-- moderation snapshots
-
-AI services consume media through the shared media contract (`mediaId`, authorized access, object references). Python services must not invent independent bucket/key conventions or persist signed URLs.
+valuex-ai does not use object storage directly. For listing photos it asks the backend for short-lived read access to each `mediaId` (`POST /internal/v1/media/read-access`, API key) and reads the bytes through that. Python code must not invent bucket or key conventions or persist signed URLs.
 
 ---
 
 ## 11.4 Model Store
 
-Stores:
+MVP: there is no model store. Models are external vision APIs reached through the OpenAI-compatible adapter. Tier order, model names, thresholds, prices and timeouts are in `config/ai.yaml`; prompt templates are in code (`prompts.py`, `photo_prompts.py`) and versioned with the service.
 
-- model binaries
-- prompt templates
-- model metadata
-- version history
-
-MVP options:
-
-```text
-Cloudflare R2 object namespace through the shared S3-compatible storage abstraction
-```
-
-Scale options:
+Scale options (if custom models are trained):
 
 ```text
 MLflow Model Registry
@@ -780,15 +779,17 @@ MLflow Model Registry
 
 # 12. AI Observability
 
+> **Replaced by Part 8 §10 and §15 (approved observability design, 2026-12-06).** valuex-ai moves from `prometheus_client` metrics at `/metrics` and a custom JSON formatter to OpenTelemetry traces and metrics (`valuex.ai.*`), the canonical JSON log schema with correlation ids propagated from the backend, and Langfuse behind a flag for LLM workflow traces, cost and evaluation (story OBS-US-002). Built today: tier, retry, token, estimated-cost, image and shadow-agreement counters and histograms, and JSON logs that never include images, signed URLs, keys or seller text. The targets and quality metrics below stay.
+
 ## 12.1 Metrics
 
 | Metric | Target |
 |---|---|
 | Listing AI latency | < 5 seconds when the cheapest model is accepted; hard limit 20 seconds (model cascade with retries, see Sprint 2 LLD Part B §6.5) |
-| Photo search latency | < 2 seconds p95 |
-| Fraud score latency | < 500ms p95 |
-| Moderation latency | < 3 seconds |
-| AI support response | < 5 seconds |
+| Photo search latency | p95 < 4 seconds from upload to first page (Vision p95 < 3 s); p95 < 800 ms for chip edits, filters and paging (Sprint 13 LLD D10) |
+| Fraud score latency | < 500ms p95 (Planned) |
+| Moderation latency | < 3 seconds (Planned) |
+| AI support response | < 5 seconds (Planned) |
 
 ---
 
@@ -944,23 +945,21 @@ For LLM-based features:
 
 ```mermaid
 graph TB
-    LB[Internal Load Balancer]
+    Backend[valuex-backend] --> LB[Internal load balancer]
 
-    LB --> AI1[AI API Pod 1]
-    LB --> AI2[AI API Pod 2]
+    LB --> AI1[valuex-ai instance 1]
+    LB --> AI2[valuex-ai instance 2]
 
-    AI1 --> Worker1[Embedding Worker]
-    AI2 --> Worker2[Fraud Worker]
+    AI1 --> Models[Vision model providers]
+    AI2 --> Models
+    AI1 --> Backend
+    AI2 --> Backend
 
-    AI1 --> Redis[(Redis)]
-    AI2 --> Redis
-
-    Worker1 --> Vector[(pgvector)]
-    Worker2 --> Postgres[(PostgreSQL)]
-
-    AI1 --> R2[(Cloudflare R2)]
-    AI2 --> R2
+    AI1 --> OTel[OpenTelemetry collector]
+    AI2 --> OTel
 ```
+
+valuex-ai is stateless: it needs no Redis, database, vector store or storage credentials. The container runs behind an internal load balancer reachable only from the backend. It runs on ECS with Fargate (decided 2026-12-07; US-134). Embedding and fraud workers are added only when those features are built.
 
 ---
 
@@ -969,16 +968,15 @@ graph TB
 ## MVP
 
 ```text
-valuex-ai-service
+valuex-ai
 ```
 
-Contains:
+Contains (built):
 
-- listing AI
-- visual search
-- fraud scoring
-- moderation
-- support bot adapter
+- listing AI (model cascade)
+- buyer photo analysis for search
+
+Planned in the same service: fraud scoring, moderation assist, support bot adapter. Quality gates: coverage must stay at or above 90% (`fail_under = 90` in `pyproject.toml`), plus model validation for model changes.
 
 ---
 
@@ -1048,12 +1046,13 @@ Retrain or adjust models when:
 
 # 20. AI Roadmap Alignment with Sprint Plan
 
-| Sprint | AI Scope |
-|---|---|
-| Sprint 2 | AI-assisted listing creation, restricted item checks |
-| Sprint 9 | Fraud detection, image authenticity, watermark detection |
-| Sprint 11 | AI bot assistance |
-| Sprint 13 | Premium photo search, visual ranking |
+| Sprint | AI Scope | Status |
+|---|---|---|
+| Sprint 2 | AI-assisted listing creation (valuex-ai), restricted item checks (rule based, backend) | Built |
+| Sprint 9 | Fraud detection, image authenticity, watermark detection | Planned |
+| Sprint 11 | AI bot assistance | Planned |
+| Sprint 13 | Premium photo search, visual ranking (Vision AI + OpenSearch) | Built early (US-039 to US-041); buyer plans follow in Sprint 12 |
+| Cross-cutting | AI observability: OpenTelemetry, Langfuse (Part 8) | Planned (OBS-US-002) |
 
 ---
 
