@@ -539,7 +539,7 @@ Collector --> CloudWatch
 Collector --> XRay[X-Ray / Application Signals]
 ```
 
-pgvector is not in the MVP layout. There are no separate worker deployments: the 27 scheduled jobs run inside `valuex-backend` and no job lock library is used. Some jobs are written to be safe on several replicas (for example the cart and checkout expiry jobs use `SKIP LOCKED`); every job must be checked for multi-replica safety before the backend runs with more than one instance.
+pgvector is not in the MVP layout. There are no separate worker deployments: the 35 scheduled methods (34 classes, counted 2026-12-09) run inside `valuex-backend` and no job lock library is used. Some jobs are written to be safe on several replicas (for example the cart and checkout expiry jobs use `SKIP LOCKED`); every job must be checked for multi-replica safety before the backend runs with more than one instance (US-137; Sprint 6A LLD section 4.4).
 
 ---
 
@@ -605,7 +605,7 @@ Terraform (decided; not built, US-134)
 VPC
 ECS cluster and Fargate services, ECR repositories
 PostgreSQL (RDS)
-Redis (ElastiCache)
+Redis-compatible cache (ElastiCache, Valkey engine)
 OpenSearch
 S3 buckets, CORS, lifecycle rules and CloudFront distributions
 Load Balancer, WAF (DNS records are added by hand at Hostinger)
@@ -639,11 +639,13 @@ Python FastAPI (Dockerfile in valuex-ai)
 
 ---
 
-### Web (Planned)
+### Web and Admin (Planned)
 
 ```dockerfile
-React
+React web app and React admin app, each its own container image (they run on servers; decided 2026-12-09, replaces static hosting)
 ```
+
+The React framework and its server are not chosen yet. The deployment contract is `GET /healthz` on a configurable port (Sprint 6A LLD section 6).
 
 ---
 
@@ -660,7 +662,10 @@ Fargate task counts for production at launch (proposed in the AWS Deployment Pla
 ```text
 valuex-backend: 1 task, autoscaling to 2
 valuex-ai: 1 task, autoscaling to 2 (stateless)
+web, admin: 1 task each, autoscaling to 2 (when the apps exist)
 ```
+
+The backend stays at 1 task until every scheduled job is confirmed safe with more than one instance (US-137). Each task of the backend and AI service has an ADOT sidecar. CloudWatch log groups are `/justqlic/<env>/backend`, `/justqlic/<env>/ai`, `/justqlic/<env>/web` and `/justqlic/<env>/admin`. Prod tasks run in private subnets behind one NAT gateway; Dev and Staging tasks run in public subnets with locked-down security groups. Detail: [Sprint 6A LLD](../LLD/Sprint-6A-Deployment-Observability-LLD.md).
 
 The first design listed Kubernetes deployments and a `valuex-workers` deployment; neither is adopted (ECS with Fargate, no separate workers).
 
@@ -729,7 +734,7 @@ Dependabot is enabled for Maven, Flutter and GitHub Actions. Security scanning b
 
 # 19. CD Pipeline (Planned)
 
-Not built. Intended: merge to the integration branch deploys to staging automatically; production requires approval; a deployment annotation is written to the monitoring system (Part 8 §26).
+Not built (US-136). Design (updated 2026-12-09, AWS Deployment Plan section 9 and Sprint 6A LLD section 8): a merge to `main` builds the image once and deploys Dev automatically; Staging and Prod are reached by promoting the same image digest, and **both need approval** (GitHub Team environments). Terraform changes also need approval before apply in Dev, Staging and Prod. A deployment annotation is written to the monitoring system (Part 8 §26).
 
 ---
 

@@ -37,6 +37,30 @@
 | 24 | GitHub plan | **GitHub Free.** This limits approval gates (see section 9.7) | You |
 | 25 | AWS account state | You will create the Organization and the two accounts yourself | You |
 
+### 1.1 Changes of 2026-12-09 (these override the sections below where they differ)
+
+Detail: [Sprint 6A LLD](../LLD/Sprint-6A-Deployment-Observability-LLD.md), section 11 lists all 23 answers. The decisions in section 17 below are resolved by this table; D-06 (payment, escrow, Aadhaar providers), D-09, D-11 and D-16 stay open.
+
+| # | Topic | Change |
+|---|---|---|
+| 26 | Budgets (row 19) | **Prod INR 31,000 per month. Dev and Staging INR 10,000 combined.** All planned services stay (no variant that drops a service). The section 11 estimate for Dev and Staging (about INR 11,400 to 15,800 with web and admin on Fargate) is above its ceiling and needs a decision |
+| 27 | Terraform apply (row 12, section 9.5) | Approval before apply in **Dev, Staging and Prod** (GitHub Team environments) |
+| 28 | GitHub plan (row 24, D-05) | **Team**; section 9.7 option 1 |
+| 29 | Web and admin (D-04, section 9.4) | React apps that **need servers**: two extra Fargate services per environment (`web`, `admin`), CloudFront in front with the ALB as origin. Replaces static S3 hosting. Their deployment is planned now; the apps are built later (US-147) |
+| 30 | Prod egress (D-02) | One NAT gateway |
+| 31 | Redis engine (D-15) | ElastiCache for Valkey; one Prod backend task at launch, two only after the scheduled-job audit (US-137) |
+| 32 | Cache and search sharing (D-10) | Dev and Staging share stores; the backend gets a Redis key prefix and a search index prefix |
+| 33 | Staging X-Ray (section 4) | X-Ray on with low sampling in Staging; Application Signals off in Dev and Staging |
+| 34 | PostHog | EU Cloud |
+| 35 | Domains (D-01) | Option B, nested names; `www.justqlic.com` is the web address; apex and `justqlic.in` redirect |
+| 36 | Retention (D-08) | RDS backups 7 days; logs 7, 14, 30 days |
+| 37 | WAF (D-12) | Prod only |
+| 38 | App ids (D-13) | `com.justqlic.app`, suffixes `.dev` and `.staging` |
+| 39 | Dev providers (D-14) | Real MSG91 and real OpenAI with a spend cap |
+| 40 | Mock guard (section 2, Spring profiles) | The code today refuses only payment and courier mocks outside dev and test. A new startup guard refuses all mocks and sandboxes in Prod (LLD section 4.6) |
+| 41 | Buckets (section 7.5) | **Six** buckets per environment: the five listed plus `-listing-variants` |
+| 42 | Coverage gates (section 9.3) | Built gates apply (backend 65% bundle, mobile 85%, AI 90%, story code above 90%), not 80% and 70% |
+
 ---
 
 ## 2. What changes compared with the current HLD and the code
@@ -75,7 +99,7 @@ flowchart TB
       RED[(ElastiCache)]
       OS[(OpenSearch Service)]
     end
-    S3[(S3 buckets: listing, profile, evidence, search-input, support)]
+    S3[(S3 buckets: listing-media, listing-variants, profile-media, evidence, search-input, support-media)]
     SM[Secrets Manager]
     CW[CloudWatch Logs, Metrics, Application Signals, X-Ray]
     ECR[ECR]
@@ -121,10 +145,11 @@ Key points:
 | OpenSearch Service 2.17 | One shared `t3.small.search` node, index prefix per environment **[PROPOSED]** | (shared) | `t3.small.search`, 1 node, 20 GB gp3 **[PROPOSED]** |
 | S3 | Buckets `justqlic-dev-*` | `justqlic-staging-*` | `justqlic-prod-*` |
 | WAF | Off | Off **[PROPOSED]** | On (ALB and CloudFront) |
-| Application Signals and X-Ray | Off | Off **[PROPOSED]** | On |
+| Application Signals and X-Ray | Off | X-Ray on (low sampling), Application Signals off **[DECIDED 2026-12-09]** | Both on |
+| Web and admin (Fargate, 0.25 vCPU / 0.5 GB each) | 1 task each | 1 task each | 1 task each, scale to 2 **[DECIDED 2026-12-09]** |
 | Log retention | 7 days | 14 days | 30 days (observability HLD section 20) |
 | Domains | See D-01 | See D-01 | See D-01 |
-| Budget | INR 5,000 | INR 5,000 | INR 10,000 |
+| Budget | INR 10,000 combined (Dev and Staging) | (shared ceiling) | **INR 31,000** [DECIDED 2026-12-09] |
 
 Sharing the data stores between Dev and Staging is a cost compromise. It couples two environments (a bad Dev load can slow Staging) and needs separate database names, index prefixes and Redis key prefixes. It is acceptable for non-production only. Confirm in D-10.
 
@@ -364,15 +389,14 @@ The existing workflows are `backend-ci.yml`, `ai-ci.yml`, `web-ci.yml`, `mobile-
 - With one task in Prod a deployment briefly runs two tasks. This causes no downtime for stateless requests; WebSocket connections reconnect (the app already reconnects and re-reads). Blue/green through CodeDeploy is optional later.
 - **Database migrations:** the backend runs Flyway at start. Rules: every migration is backward compatible with the previous app version (add before use, remove after the next release). No destructive change in the same release as the code that stops using it. Large data migrations run as a separate one-off ECS task before the release.
 - AI service deploys the same way, independently of the backend.
-- **Web and admin (static):** the build produces one artifact; a deploy uploads it to the environment's S3 bucket, writes a small `config.json` per environment (API URL, PostHog key), and invalidates CloudFront. The artifact is the same in every environment. If the web app needs server-side rendering, it moves to Fargate instead (D-04).
+- **Web and admin (servers, decided 2026-12-09):** each app is a container image built once, pushed to ECR and deployed as its own Fargate service like the backend; environment values (API URL, PostHog key) are task environment variables, so the image is the same in every environment. CloudFront sits in front with the ALB as origin, protected by a secret origin header. The previous static S3 design is dropped (D-04).
 
 ### 9.5 Terraform pipeline (`valuex-infra`)
 
 | Event | Action |
 |---|---|
 | Pull request | `fmt`, `validate`, `tflint`, security scan, `plan` for each changed stack posted as a comment |
-| Merge to `main` | `apply` for Dev and Staging stacks automatically |
-| Prod stacks | `plan` on the merge, `apply` only after approval |
+| Merge to `main` | `plan`, then `apply` for Dev, Staging and Prod stacks **only after approval** (changed 2026-12-09; was automatic for Dev and Staging) |
 
 Applies run with the `gha-terraform-apply` role of the target account. Plans use the read-only role.
 
@@ -450,7 +474,7 @@ Each step states who does it (**T** = Terraform or pipeline, **M** = manual) and
 | 5.1 | T | `ecs-service` for backend and ai in Dev with a placeholder image | Service created |
 | 5.2 | T | CI `build-image` pushes the first image; `deploy-dev` runs | Task running; `GET /actuator/health` returns UP; Flyway applied |
 | 5.3 | M | Add the Dev Hostinger CNAME for the Dev API and CloudFront hosts if not done | App reaches Dev over HTTPS |
-| 5.4 | T | Static web and admin deploy to the Dev bucket; CloudFront invalidated | Web loads, calls the Dev API |
+| 5.4 | T | Web and admin images deploy to their Dev Fargate services behind CloudFront (when the apps exist; a placeholder container answering `/healthz` until then) | Web loads, calls the Dev API |
 | 5.5 | M | Point a Dev mobile build at the Dev API (section 13) and run the smoke checklist | Login, search, listing, chat work |
 
 ### Phase 6: Staging
@@ -500,7 +524,9 @@ All numbers are **indicative monthly USD list prices in `ap-south-1`, on-demand,
 | S3, CloudFront, ECR, SES, data transfer | 5 | 8 to 15 |
 | **Total (USD)** | **about 110 to 150** | **about 250 to 300** |
 | **Total (INR)** | **about 9,700 to 13,200** | **about 22,000 to 26,400** |
-| **Your ceiling** | **INR 10,000 combined** | **INR 10,000** |
+| **Your ceiling (updated 2026-12-09)** | **INR 10,000 combined** | **INR 31,000** |
+
+Update 2026-12-09: with all planned services kept, web and admin on Fargate, a Prod NAT gateway and Valkey, the Sprint 6A LLD (section 9.3) re-estimates Dev and Staging at about USD 130 to 180 (INR 11,400 to 15,800) and Prod at about USD 290 to 350 (INR 25,500 to 30,800). Prod fits the INR 31,000 ceiling. Dev and Staging do not fit INR 10,000 at the upper end and need a decision.
 
 Conclusions:
 - Dev plus Staging **can approach** the combined ceiling only with the shared data stores, no NAT and scheduled shutdown (section 11.2).
@@ -534,7 +560,7 @@ Conclusions:
 ## 13. Mobile app release
 
 ### 13.1 Environments and builds **[PROPOSED]**
-- Three Android build flavors: `dev`, `staging`, `prod`, with different application ids (for example `com.valuex.valuex_mobile.dev`, `.staging`, and the Prod id) so they install side by side.
+- Three Android build flavors: `dev`, `staging`, `prod`, with different application ids (decided 2026-12-09: `com.justqlic.app.dev`, `com.justqlic.app.staging`, `com.justqlic.app`) so they install side by side.
 - Config files (the app already uses `--dart-define-from-file`): `config/dev.json`, `config/staging.json`, `config/prod.json` with the API base URL, Google and Firebase settings, PostHog key and `ENV`. Prod must use HTTPS and the real providers (the app already rejects mock modes in Prod).
 - One Firebase project and `google-services.json` per flavor.
 - MSG91 widget id and token and the Places key are visible in the app binary: restrict the keys by app signature and package, and inject them at build time (the README says the same).

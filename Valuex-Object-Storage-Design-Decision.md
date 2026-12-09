@@ -1,6 +1,8 @@
 # ValueX Storage Design Decision
 
 > **Superseded in part (2026-12-07):** media storage is **Amazon S3** delivered through **Amazon CloudFront**, not Cloudflare R2 and Cloudflare CDN, and the Backblaze B2 review no longer applies. The rest of this decision (S3-compatible abstraction, private evidence, signed access, variants, bucket layout, lifecycle) still holds, with bucket names `justqlic-{env}-*` and region `ap-south-1` (AWS Deployment Plan). See HLD Parts 3 and 6 and US-135.
+>
+> **Update (2026-12-09, Sprint 6A LLD section 4.1):** the adapter `CloudflareR2ObjectStorageAdapter` becomes `S3ObjectStorageAdapter` (provider value `s3`; `r2` stays as an alias so existing `storage_provider = 'r2'` rows still work). In AWS it uses the ECS task role (no static keys), a blank endpoint, region `ap-south-1` and virtual-hosted style; local development keeps the RustFS store with static keys. There are **six** buckets per environment: the five in section 6 plus `justqlic-{env}-listing-variants`. Public listing variants are delivered through CloudFront with Origin Access Control; evidence and search-input buckets are never exposed through CloudFront. Wherever sections 2, 5, 10, 11, 18, 25 and 30 below say Cloudflare R2 or Cloudflare CDN, read Amazon S3 and CloudFront.
 
 **Document Type:** Architecture Decision / Implementation Design Input\
 **Status:** Approved for implementation planning\
