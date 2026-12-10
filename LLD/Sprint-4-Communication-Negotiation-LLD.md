@@ -1,5 +1,7 @@
 # Low Level Design - Sprint 4: Communication & Negotiation
 
+> **Metric names (OBS-US-002, 2026-12-10):** the meter names written in this document are the names before the rename. Each gains the `valuex.` prefix and loses a `.total` suffix; `valuex-backend/docs/observability/metric-inventory.md` lists every old and new name with its tags.
+
 **Document Version:** 0.13 (2026-11-22). The product owner answered section 9.1 on 2026-11-15: D1 to D3 and D6 to D22 are confirmed as written; D4, D5 and D13 are changed as recorded in the change log and in section 9.1. **Voice and video calls are built on LiveKit (2026-11-22); no call is recorded or transcribed in the MVP (decision D24)**, so the transcript design in Part G (G.3 to G.11) is kept only as a deferred design. US-132 (as-built notes in C.10), US-069 with US-013, built together (D.11 and E.11), US-130 with the chat wiring (A.11), US-131 (B.11) US-017 (I.11), US-076 (J.11), US-018 (K.11), US-080 (L.11) and US-068 (M.11) are done; the other stories are not yet implemented.
 **Product:** ValueX (the app and business name shown to users is JustQlic)
 **Sprint:** Sprint 4 - Communication & Negotiation

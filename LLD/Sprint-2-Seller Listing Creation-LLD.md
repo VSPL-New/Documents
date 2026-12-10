@@ -1,5 +1,7 @@
 # Low Level Design - Sprint 2: Seller Listing Creation
 
+> **Metric names (OBS-US-002, 2026-12-10):** the meter names written in this document are the names before the rename. Each gains the `valuex.` prefix and loses a `.total` suffix; `valuex-backend/docs/observability/metric-inventory.md` lists every old and new name with its tags.
+
 **Document Version:** 2.0
 **Product:** ValueX
 **Sprint:** Sprint 2 - Seller Listing Creation

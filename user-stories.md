@@ -6431,7 +6431,7 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 - infra: ADOT sidecar, log groups, IAM, dashboards, alarms, secrets
 - tests and a metric-name inventory mapping old to new names
 
-**Definition of Done:** the backend and valuex-ai emit canonical logs, traces and `valuex.` metrics in staging; a client request can be followed to the trace and logs by its correlation id; Prometheus, Logstash-specific and Grafana-style configuration removed; redaction and cardinality tests pass; Checkstyle, SonarQube and coverage gates pass; HLD Part 8 and the affected LLDs updated.
+**Definition of Done:** the backend and valuex-ai emit canonical logs, traces and `valuex.` metrics in Dev (the same check is repeated in Staging under US-137); a client request can be followed to the trace and logs by its correlation id; Prometheus, Logstash-specific and Grafana-style configuration removed after that check; redaction and cardinality tests pass; Checkstyle, SonarQube and coverage gates pass; HLD Part 8 and the affected LLDs updated.
 
 ---
 

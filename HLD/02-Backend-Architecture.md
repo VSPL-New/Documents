@@ -714,7 +714,7 @@ x-client-platform: android|ios|web
 x-client-version: 1.0.0
 ```
 
-(Part 2 v1.0 listed `X-App-Version`; `x-client-version` replaces it. Today only `X-Correlation-Id` is echoed; the rest arrives with OBS-US-002.)
+(Part 2 v1.0 listed `X-App-Version`; `x-client-version` replaces it. Built by OBS-US-002: `X-Correlation-Id` is always returned and the backend reads the other client headers.)
 
 ---
 

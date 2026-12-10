@@ -1,5 +1,7 @@
 # Low Level Design - Sprint 13: AI Photo Search (Premium Feature)
 
+> **Metric names (OBS-US-002, 2026-12-10):** the meter names written in this document are the names before the rename. Each gains the `valuex.` prefix and loses a `.total` suffix; `valuex-backend/docs/observability/metric-inventory.md` lists every old and new name with its tags.
+
 **Document Version:** 0.7 (all proposed decisions and open items agreed by the product owner 2026-12-03; backend of US-039, US-040 and US-041 built, see A.12, B.11 and C.11; mobile photo search flow built, see C.12)
 **Product:** ValueX (user-facing name JustQlic)
 **Sprint:** Sprint 13 - AI Photo Search (Premium Feature)
