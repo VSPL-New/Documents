@@ -49,7 +49,7 @@
 | M21 | Release without keystore | `flutter build apk --release --flavor prod ...` with no `key.properties` and no environment values | Stops with "Release signing is not configured"; never signed with the debug key | edge |
 | M22 | Signed release | Set the keystore values and build the prod release and the app bundle | Signed APK and `.aab`; `apksigner verify --print-certs` shows the upload certificate | AC4 |
 | M23 | CI artifacts | Merge a mobile change with the secrets set | `android-release` uploads `android-dev`, `android-staging` and `android-prod`; without the keystore secret the jobs end with a notice | AC7 |
-| M24 | Plain `flutter run` | `flutter run --dart-define-from-file=config/dev_android.json` on an emulator | Starts the dev flavor (`com.justqlic.app.dev`) | edge |
+| M24 | `flutter run` per platform | Android emulator: `flutter run --flavor dev --dart-define-from-file=config/dev_android.json`. iOS simulator (Mac): `flutter run --dart-define-from-file=config/dev_ios.json` | Android starts `com.justqlic.app.dev`; iOS starts without asking for a flavor | edge |
 
 ## Verification checklist
 - Running digest of `backend` and `ai`: `aws ecs describe-task-definition --task-definition $(aws ecs describe-services --cluster justqlic-<env> --services backend --query 'services[0].taskDefinition' --output text) --query 'taskDefinition.containerDefinitions[].image'` shows the same `@sha256:` in Dev, Staging and Prod.
