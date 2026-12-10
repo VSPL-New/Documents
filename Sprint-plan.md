@@ -288,12 +288,14 @@ Deploy ValueX to Dev, Staging and Prod on AWS (ECS with Fargate, Terraform) and 
 | US-135     | Media Storage on Amazon S3 and CloudFront                  | backend, infra       | 5  | US-134                 |
 | US-136     | Continuous Deployment to Dev, Staging and Prod             | infra, backend, ai, mobile | 8 | US-134          |
 | OBS-US-002 | Telemetry Alignment (OpenTelemetry, canonical logs, `valuex.` metrics) | backend, ai, infra | 13 | US-134 |
-| OBS-US-003 | Mobile Analytics, Crash and Performance Telemetry          | mobile               | 8  | OBS-US-002             |
+| OBS-US-003 | Mobile Analytics, Crash and Performance Telemetry (adds the backend presence endpoint) | mobile, backend | 8  | OBS-US-002             |
 | US-149     | Notification Email through Amazon SES                      | backend, infra       | 3  | US-134                 |
 | OBS-US-005 | k6 Performance Tests and Release Gates                     | infra, backend       | 5  | US-137                 |
 | US-137     | Staging and Production Environments and Go-Live Readiness  | infra, backend       | 13 | US-134, US-135, US-136 |
 
-Story points are proposals (68 SP). Detailed design and open decisions: [AWS Deployment Plan](HLD/JustQlic_AWS_Deployment_Plan_v1.0.md). OBS-US-004 (Langfuse) is not scheduled because Langfuse is disabled at launch.
+Story points are proposals (68 SP). Detailed design and open decisions: [AWS Deployment Plan](HLD/JustQlic_AWS_Deployment_Plan_v1.0.md) and the [Sprint 6A LLD](LLD/Sprint-6A-Deployment-Observability-LLD.md). OBS-US-004 (Langfuse) is not scheduled because Langfuse is disabled at launch.
+
+Decisions of 2026-12-09: web and admin run on Fargate servers and their deployment is prepared in US-134 and US-136 (the apps themselves are US-147); Redis key and search index prefixes (US-134), the Prod startup guard for mocks and the scheduled-job audit (US-137), and the presence endpoint (OBS-US-003) are added to the stories, and **the story points have not been re-estimated** for this extra work, so review them before the sprint starts. Budgets: Prod INR 31,000 and Dev plus Staging INR 10,000 combined per month. Terraform applies and Staging and Prod promotions need approval. Payment, escrow and Aadhaar providers remain go-live blockers.
 
 ## Exit Criteria
 
@@ -301,6 +303,8 @@ Story points are proposals (68 SP). Detailed design and open decisions: [AWS Dep
 * Media is served from Amazon S3 through CloudFront
 * A request from the app can be followed to its trace and logs by one correlation id
 * Dashboards and alarms are live; Prometheus, Logstash-specific and Grafana-style configuration is removed
+* Prod refuses to start with any mock, sandbox or dev-only mode active, and every scheduled job is confirmed safe with more than one backend instance
+* Web and admin services, CloudFront and pipeline jobs are deployed with a placeholder container in Dev
 * The go-live checklist of US-137 is complete or its open blockers are accepted by the product owner
 
 ---

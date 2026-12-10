@@ -6448,12 +6448,13 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 - And every API call carries `x-correlation-id`, `x-journey-session-id`, `x-client-platform` and `x-client-version`
 - And screen and journey events follow HLD Part 8 §8.1, identified by the internal user id only
 - And session replay masks OTP, Aadhaar, address, bank, payment and chat content
-- And the app sends presence and screen-context updates (HLD Part 8 §13)
+- And the app sends presence and screen-context updates (HLD Part 8 §13) to a new backend endpoint `PUT /api/v1/presence/context` built in this story (Redis key `presence:user:{userId}`, TTL 120 s, best effort)
+- And PostHog Cloud uses the EU region; session replay stays off until the privacy approval
 - And a failure of any telemetry tool never blocks or slows a user action
 
 **Edge Cases:** offline use; user logs out (identity reset); a screen added without a masking rule (masked by default)
 **Validation Rules:** no mobile number, email or other PII in events, properties or crash keys
-**Dependencies:** OBS-US-002; PostHog Cloud region and privacy approval (HLD Part 8 §29.3)
+**Dependencies:** OBS-US-002; privacy approval for session replay (HLD Part 8 §29.3; the PostHog region is decided: EU)
 
 ---
 
@@ -6485,7 +6486,7 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 **Acceptance Criteria:**
 - Given a release candidate and a temporary scaled-up copy of Staging
 - When the k6 suite runs (sign-in, search, listing details, checkout, chat, photo search)
-- Then results are compared with the targets in HLD Part 8 and a breach blocks promotion to Prod
+- Then results are compared with the targets in HLD Part 8 §16.1, and a breach of any target, or a p95 more than 20% above the last accepted baseline, blocks promotion to Prod (the load profile is still to be given by the product owner; checkout is skipped until a payment sandbox exists)
 - And external providers are mocked or in sandbox, so no real message, call, shipment or payment is created
 
 **Dependencies:** US-137 (Staging)
@@ -6524,10 +6525,13 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 - Then it creates the network, load balancer with TLS, ECS cluster with Fargate services for `valuex-backend` and `valuex-ai`, ECR, RDS PostgreSQL, ElastiCache, Amazon OpenSearch Service, S3, SES, Secrets Manager, IAM, and budget alerts in `ap-south-1`
 - And valuex-ai is reachable only from the backend
 - And no secret is stored in the repository or in plain task definitions
-- And Terraform state is remote in S3 with locking, and is applied by a GitHub Actions pipeline with approval
+- And Terraform state is remote in S3 with locking, and is applied by a GitHub Actions pipeline with approval in Dev, Staging and Prod (decided 2026-12-09)
 - And the DNS records Terraform outputs are added by hand at Hostinger
+- And the stack includes ElastiCache for Valkey, one NAT gateway in Prod, and the `web` and `admin` Fargate services with CloudFront in front (placeholder container answering `/healthz` until the apps exist)
+- And Dev and Staging can share the PostgreSQL, Redis-compatible and OpenSearch stores because the backend adds an environment prefix to every Redis key and pub/sub channel and to the search index name and aliases, with unit tests proving no Redis key is built without the prefix
+- And log groups are `/justqlic/<env>/<service>` with retention 7, 14 and 30 days; budgets are Prod INR 31,000 and Dev plus Staging INR 10,000 combined
 
-**Dependencies:** the AWS Organization and accounts (created by the product owner); `justqlic.com` DNS access at Hostinger; domain-name and shared-data-store decisions (D-01, D-10)
+**Dependencies:** the AWS Organization and accounts (created by the product owner); `justqlic.com` DNS access at Hostinger; domain-name and shared-data-store decisions (decided 2026-12-09: nested names, shared stores with prefixes). Detailed design: [Sprint 6A LLD](LLD/Sprint-6A-Deployment-Observability-LLD.md)
 
 ---
 
@@ -6540,8 +6544,8 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 
 **Acceptance Criteria:**
 - Given the `ObjectStoragePort`
-- Then an S3 configuration replaces the Cloudflare R2 provider (adapter name, properties and defaults), using the ECS task role instead of static keys
-- And buckets are named `justqlic-{env}-*`, private and environment-isolated, with CORS and lifecycle rules
+- Then an S3 configuration replaces the Cloudflare R2 provider (adapter name, properties and defaults), using the ECS task role instead of static keys; the adapter becomes `S3ObjectStorageAdapter`, provider value `s3`, and `r2` stays accepted as an alias
+- And six buckets per environment, named `justqlic-{env}-*` (`listing-media`, `listing-variants`, `profile-media`, `search-input`, `support-media`, `evidence`), private and environment-isolated, with CORS and lifecycle rules
 - And existing `storage_provider = 'r2'` records are handled
 - And listing variants are delivered through CloudFront; evidence stays private with short-lived signed access
 - And uploads, variant generation and AI media reads work unchanged for the app
@@ -6569,8 +6573,11 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 - And database migrations run once per deployment and a failed health check rolls the service back
 - And mobile builds per environment point to that environment's API and Firebase project
 
-**Out of scope:** Play Store and App Store release (US-139, US-140); web deployment (US-147)
-**Open:** GitHub Free cannot enforce reviewer approval on private repositories (D-05)  
+- And the same pipeline builds, scans and deploys the `web` and `admin` container images (web and admin run on servers), validated with a placeholder container until the apps exist
+- And Staging and Prod promotions both need approval (GitHub Team environments), and Terraform applies need approval in all three environments
+
+**Out of scope:** Play Store and App Store release (US-139, US-140); building the web and admin apps and their app-specific release (US-147)
+**Decided (2026-12-09):** the GitHub organization moves to the Team plan (D-05)  
 **Dependencies:** US-134
 
 ---
@@ -6591,9 +6598,11 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 - And no mock, sandbox or dev-only provider or endpoint is active in Prod
 - And the MSG91 widget has send limits and country restrictions set
 - And the go-live checklist records each provider as ready or blocked
+- And a startup guard makes `prod` refuse to start while any mock, sandbox or dev-only mode is active (OTP, Aadhaar, address, Google, RTC, notification email and SMS, payment, shipping, photo-search stub, `/api/v1/dev/**`), and notification SMS has a `disabled` mode
+- And the scheduled-job audit is written to `valuex-backend/docs/scheduled-jobs.md` with a two-instance test for each job; Prod stays at one backend task until it is closed
 
-**Known blockers for a live MVP:** payment gateway and escrow provider not decided; only a sandbox Aadhaar adapter is built; Shiprocket sandbox exercise and LiveKit per environment are pending
-**Open:** the estimated Prod cost is above the INR 10,000 monthly ceiling (D-03)  
+**Known blockers for a live MVP:** payment gateway and escrow provider not decided; only a sandbox Aadhaar adapter is built; no real SMS notification adapter exists; MSG91 DLT registration; Shiprocket sandbox exercise and LiveKit per environment are pending
+**Decided (2026-12-09):** Prod budget INR 31,000 per month; Dev and Staging INR 10,000 combined (the estimate is above this at the upper end, see Sprint 6A LLD O-2)  
 **Dependencies:** US-134, US-135, US-136
 
 ---
@@ -6611,6 +6620,7 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 - And bounces and complaints are recorded and a bounced address is not retried
 - And the mock adapter is used only in dev and test
 - And OTP email stays with MSG91
+- And bounce and complaint events reach the backend through SNS and SQS (polled by the backend), are stored as address hashes in `email_suppression`, and mail is sent from `no-reply@justqlic.com`
 
 **Edge Cases:** SES still in sandbox; send quota reached; invalid address
 **Validation Rules:** no email address in logs; a send failure never fails the user action
@@ -6830,7 +6840,7 @@ Not listed: orders before `SHIPPING_MODE_SELECTED` (not yet paid), and `COMPLETE
 
 **Acceptance Criteria:**
 - Given `valuex-web` is built
-- Then it is deployed per environment through Terraform and the pipeline, over HTTPS, with rollback
+- Then the web and admin apps run on the Fargate services, CloudFront and pipeline prepared in US-134 and US-136 (they need servers), over HTTPS, with rollback, and the app's real port, `/healthz` endpoint and start command replace the placeholders
 - And the admin portal is not open to the public without authentication and access restrictions
 
 **Dependencies:** S0-003 (web setup), US-134, US-136

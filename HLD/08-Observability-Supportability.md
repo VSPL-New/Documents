@@ -496,10 +496,14 @@ The runtime is ECS with Fargate (decided 2026-12-07), so there is no node-level 
 One log group per deployable per environment, with retention set; `module` and `provider` are fields queried in Logs Insights:
 
 ```text
-/valuex/prod/backend
-/valuex/prod/ai
-/valuex/staging/backend    /valuex/staging/ai    /valuex/dev/...
+/justqlic/prod/backend
+/justqlic/prod/ai
+/justqlic/prod/web         /justqlic/prod/admin
+/justqlic/staging/backend  /justqlic/staging/ai  /justqlic/staging/web  /justqlic/staging/admin
+/justqlic/dev/...
 ```
+
+The prefix `/justqlic/` follows the AWS resource naming `justqlic-<env>-<component>` (decision 2026-12-09, AWS Deployment Plan section 10 Phase 8). Retention: 7 days Dev, 14 days Staging, 30 days Prod. The service field inside the log lines stays `valuex-backend` or `valuex-ai`.
 
 No log group per pod, task or instance.
 
@@ -1118,12 +1122,24 @@ Production-ready when all pass:
 | Mobile and email OTP | Keep the MSG91 widget flow for launch (recommendation, delegated by the product owner). MSG91 dashboard send limits and country restrictions are a production go-live check (US-137). Revisit if there is SMS abuse, or support cannot diagnose OTP failures from client events and token-verification telemetry |
 | Scheduling | Sprint 6A (deployment and observability) and Sprint 6B (app store release) before the MVP release; OBS-US-001 in Sprint 10 |
 
+## 29.2a Decisions (2026-12-09)
+
+| Topic | Decision |
+|---|---|
+| PostHog region | EU Cloud (PostHog has no India region). Session replay stays off until the privacy approval (29.3 item 2) |
+| Log groups | `/justqlic/<env>/<service>` (section 11.2 updated) |
+| Traces outside Prod | Staging: X-Ray on with low sampling, Application Signals off. Dev: both off. Prod: both on |
+| Presence endpoint | `PUT /api/v1/presence/context` is built with OBS-US-003 in Sprint 6A (section 13) |
+| k6 gate | A breach of any SLO in section 16.1, or p95 more than 20% above the accepted baseline, blocks promotion to Prod. The load profile is open |
+| Mocks in Prod | A startup guard refuses every mock, sandbox and dev endpoint in `prod` (Sprint 6A LLD section 4.6) |
+| Environment isolation | Redis key prefix and search index prefix are added so Dev and Staging can share stores |
+
 ## 29.3 Open items (not decided; no assumption made)
 
 1. Payment gateway and escrow provider.
-2. PostHog Cloud region, data-residency approval, and privacy and legal approval of replay and trace retention.
+2. Privacy and legal approval of PostHog replay, trace retention and sampling (the region is decided: EU).
 3. Langfuse hosting (cloud or self-hosted), when it is turned on.
-4. Application Signals and X-Ray outside Prod (the AWS Deployment Plan proposes off in Dev and Staging), and its other open decisions in section 17.
+4. ~~Application Signals and X-Ray outside Prod~~ decided in 29.2a; the other open decisions are in the Sprint 6A LLD section 12.
 
 ---
 
