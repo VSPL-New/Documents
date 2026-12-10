@@ -1,5 +1,7 @@
 # Low Level Design - Sprint 6: Shipping & Delivery
 
+> **Metric names (OBS-US-002, 2026-12-10):** the meter names written in this document are the names before the rename. Each gains the `valuex.` prefix and loses a `.total` suffix; `valuex-backend/docs/observability/metric-inventory.md` lists every old and new name with its tags.
+
 **Document Version:** 1.2 (2026-12-01). Design; Part B (US-092, see B.7), Part A (US-112, see A.12), Part D (US-026, see D.7), Part C (US-122, see C.14), Part E (US-027, see E.8), Part F (US-028, see F.5) and Part G (US-029, see G.8) are built. Decisions marked **Proposed** need product-owner confirmation; they are collected in Part M.4.
 **Product:** ValueX
 **Sprint:** Sprint 6 - Shipping & Delivery

@@ -1,5 +1,7 @@
 # Low Level Design - Sprint 5: Cart, Checkout & Payments
 
+> **Metric names (OBS-US-002, 2026-12-10):** the meter names written in this document are the names before the rename. Each gains the `valuex.` prefix and loses a `.total` suffix; `valuex-backend/docs/observability/metric-inventory.md` lists every old and new name with its tags.
+
 **Document Version:** 0.9 (2026-12-01). **US-019, US-020, US-113, US-090, US-091, US-021 and US-022 are built** (as-built notes in A.8, B.6, M.4, C, D.5, E.8 and F.3); all other stories are design only. Decisions marked "Proposed" still need product-owner confirmation unless an as-built section or a story plan records them as agreed.
 **Product:** ValueX
 **Sprint:** Sprint 5 - Cart, Checkout & Payments

@@ -412,7 +412,7 @@ Current names to rename (OBS-US-002): `cart.added`, `cart.expired`, `cart.refuse
 
 ## 9.8 Cardinality rules
 
-Prohibited as metric tags: `user_id`, `journey_session_id`, `correlation_id`, `trace_id`, `listing_id`, `order_id`, `payment_id`, `shipment_id`, `call_id`, `provider_reference`, free-form error messages, URLs with raw ids. Allowed: `environment`, `service`, `module`, `provider`, `operation`, `status`, `http.method`, normalised `http.route`, `category_group`, bounded error classes.
+Prohibited as metric tags: `user_id`, `journey_session_id`, `correlation_id`, `trace_id`, `listing_id`, `order_id`, `payment_id`, `shipment_id`, `call_id`, `provider_reference`, free-form error messages, URLs with raw ids. Allowed: `environment`, `service`, `module`, `provider`, `operation`, `status`, `http.method`, normalised `http.route`, `category_group`, bounded error classes. As built (OBS-US-002), the allowed list also holds the small fixed sets the existing meters use (for example `reason`, `outcome`, `action`; full list in Sprint 6A LLD section 4.3.1), and `TelemetryMeterFilter` refuses a `valuex.*` meter with any other tag.
 
 ## 9.9 Telemetry separation
 
@@ -1133,6 +1133,16 @@ Production-ready when all pass:
 | k6 gate | A breach of any SLO in section 16.1, or p95 more than 20% above the accepted baseline, blocks promotion to Prod. The load profile is open |
 | Mocks in Prod | A startup guard refuses every mock, sandbox and dev endpoint in `prod` (Sprint 6A LLD section 4.6) |
 | Environment isolation | Redis key prefix and search index prefix are added so Dev and Staging can share stores |
+
+## 29.2b Decisions (2026-12-10, OBS-US-002)
+
+| Topic | Decision |
+|---|---|
+| Trace sampling | Parent-based head sampling: Dev 25%, Staging 10%, Prod 5%. Errors are always logged and counted (logs and metrics are not sampled); error traces are sampled, not guaranteed. Tail sampling in the collector is a later option |
+| Health checks | `X-Correlation-Id` is returned on every response including `/actuator/health`; health requests produce no log, span or logging context |
+| Metric tags (9.8) | The allowed list also holds the small fixed sets the existing meters use (reason, outcome, action and similar, listed in the Sprint 6A LLD 4.3.1); identifiers and free text stay prohibited and are refused at registration |
+| AI metric names | `ai_listing_*` becomes `valuex.ai.listing.*`, `ai_photo_search_*` becomes `valuex.ai.photo_search.*`; `tier` becomes `cascade_step`, `outcome` becomes `status`, token direction moves into the name |
+| Removal of the old stack | The Prometheus, Logstash and `prometheus_client` pieces are removed after a Dev check (one request followed through logs, trace and metrics, and an SNS test); Staging repeats it under US-137. No old and new dashboard overlay, because nothing was deployed under the old names |
 
 ## 29.3 Open items (not decided; no assumption made)
 

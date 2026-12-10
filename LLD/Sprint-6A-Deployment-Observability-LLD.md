@@ -287,6 +287,21 @@ Tracing:
 
 Dockerfile changes (backend): copy the agent jar, add `OTEL_*` defaults, keep non-root and the health check. The agent jar version is pinned in the Dockerfile as an `ARG`.
 
+#### 4.3.1 As built (OBS-US-002, deviations from the design above)
+
+The design above is kept; these points record where the implementation differs, and why.
+
+- **Health checks:** `CorrelationFilter` always sets `X-Correlation-Id`, also on `/actuator/health` and `/api/v1/health`. For those two paths only, it opens no logging context (no logs, no span attributes). The agent's health spans are dropped by the collector (section 8.4).
+- **Allowed metric tags:** the allowed list is the HLD list plus the small fixed sets the existing meters already use (`reason`, `outcome`, `mode`, `type`, `action`, `result`, `source`, `channel`, `target`, `event`, `event_type`, `viewer`, `role`, `filter`, `job`, `pass`, `state`, `plan`, `direction`, `payment_option`, `key`, `actor`) plus `error_class`. Ids and free text are prohibited (`TelemetryAttributes.FORBIDDEN_TAGS`). `TelemetryMeterFilter` enforces it on every `valuex.*` meter at registration: a refused meter is reported once and ignored, so a wrong tag never breaks a request. `communication.evidence.reads` lost its administrator-id tag (unbounded).
+- **`BusinessMetrics` and the rename:** `BusinessMetrics` creates the meters this story adds (`valuex.api.error.count`, `valuex.external.api.duration|error|retries`). The existing business meters keep their `MeterRegistry` call sites with the new literal names; the filter holds them to the same rules, and `MetricInventoryTest` compares the code to `metric-inventory.md`. A facade for all 136 existing meters was not built because it would have changed about 70 classes and their tests for no extra guarantee.
+- **Metric export:** Micrometer meters leave as OTLP to the ADOT sidecar through `micrometer-registry-otlp`. The registry bean is defined in `ObservabilityConfig` and switched on by `management.otlp.metrics.export.enabled` (`VALUEX_METRICS_OTLP_ENABLED` on AWS), with `url` and `step` from the same prefix and the resource attributes (`service.name`, `deployment.environment`, `service.version`) from `valuex.observability.*`. It is defined by the application because Spring Boot 4.2 creates its own OTLP registry only when a separate `spring-boot-opentelemetry` module is on the classpath; without this bean the export was silently off (found when the built image was run against a local OTLP receiver, 2026-12-10, and covered by `OtlpMetricsExportTest`). The agent exports traces only (`OTEL_METRICS_EXPORTER=none`), so the HTTP metrics are not reported twice. Every meter carries the common tags `service` and `environment`.
+- **Scheduled jobs:** `JobObservationHandler` (an observation handler for Spring's scheduled-task observations) opens the per-run correlation id and the `job.<ClassName>` span. A `TaskDecorator` could not do it because Spring decorates the executor's future task, which hides the job class. The agent's own scheduling spans are switched off (`OTEL_INSTRUMENTATION_SPRING_SCHEDULING_ENABLED=false`). `@Async` executors (`taskExecutor`, the push executor, Boot's application executor) use `ContextPropagation.executorDecorator()`. Application event listeners run on the publishing thread, so they inherit the context; a test proves it. WebSocket: every frame, connect and close opens its own context with the session's user.
+- **Logs:** the canonical JSON comes from `CanonicalLogLayout` (a Logback layout), not from the Logstash encoder. `LOG_FORMAT` (`json` or `text`) picks the appender; the default is `json` for the staging and prod profiles and `text` otherwise. `LOG_LEVEL` sets the level of `com.valuex` in `application.yml` and `application-dev.yml` (default `DEBUG` for local runs). Third-party loggers have `module` = `platform`. A structured event adds only canonical fields (`LoggingContext.info|warn|error` with an `EventNames` constant); an unknown key is dropped. Messages and stack traces pass through `Redaction`.
+- **Exception workflow:** `ApiErrorTelemetry` (called by `GlobalExceptionHandler` and the 401 entry point) writes the one log line, the one span event and the one `valuex.api.error.count`. A client error (4xx) records the exception type only on the span, never its message, because the message can echo what the user typed. Duplicate ERROR logs removed: `RealtimeTicketService` (the cause now travels with the 503), `ShiprocketTokenManager`, and the two Aadhaar provider errors (now a warning with the exception class only). `Msg91AccessTokenAdapter` no longer logs an ERROR next to its throw.
+- **Integrations:** `IntegrationTelemetry` is used directly by MSG91 verification, Google sign-in and address adapters, Shiprocket (next to the renamed `valuex.shipping.partner.call`), LiveKit and the AI gateway clients. The payment, escrow, push (FCM) and OpenSearch ports are wrapped by `IntegrationInstrumentation` (a post-processor, matched by class name) so the adapters are untouched; payment and escrow report as `payment` and `escrow`, no vendor. A call that does not succeed also writes one `integration.call_failed` warning.
+- **Spans:** `Spans` wraps `listing.create`, `listing.publish`, `listing.ai_suggest`, `search.execute`, `photo_search.execute`, `checkout.start`, `payment.create`, `payment.webhook_process`, `escrow.release`, `shipment.quote`, `shipment.book`, `shipment.webhook_process`, `rtc.room_create` and `notification.send`. `support.lookup` is not built: the support console is OBS-US-001. A failing span is marked as an error without an exception event; the owner of the workflow (the handler, or the job observation) records it once.
+- **Removal gate:** `prometheus` is still in `management.endpoints.web.exposure` and the Logstash dependency is still in the pom. The registry for it is not on the classpath, so `/actuator/prometheus` never answered; both are removed in the final removal change once the Dev check (section 8.4) passes.
+
 ### 4.4 Scheduled-job audit (US-137)
 
 The plan and the story require every `@Scheduled` job to be safe with two or more backend tasks. The code has 35 scheduled methods. Evidence from the code today (row locks or `SKIP LOCKED` in the job or its repository):
@@ -420,6 +435,8 @@ OBS-US-002 for Python (FastAPI). Code under `app/observability/`.
 
 Removed once CloudWatch export is verified: `prometheus_client`, the `/metrics` mount and the old JSON formatter.
 
+As built (OBS-US-002): the code is in `app/observability/` (`context`, `middleware`, `tracing`, `logging`, `redaction`, `metrics`, `langfuse_switch`, `setup`). `valuex-ai/docs/observability/metric-inventory.md` lists every old and new name. Decisions: `ai_listing_*` becomes `valuex.ai.listing.*` and `ai_photo_search_*` becomes `valuex.ai.photo_search.*`, with `_total` dropped; the label `tier` becomes `cascade_step`, `outcome` becomes `status`, and token direction moves into the name (`...tokens.input`, `...tokens.output`); the allowed tags are `model`, `operation`, `status`, `cascade_step` plus the fixed sets `reason`, `served_tier`, `reference_tier` and `agrees`. Until the removal gate passes the service writes both the old Prometheus meters and the new OpenTelemetry ones (each legacy line is marked `# legacy-prometheus`). `/health` is answered with the correlation header but produces no log, span or context. The middleware turns an unhandled error into the plain 500 with the header and one error log. An exporter wrapper masks secrets in the attributes of auto-instrumented spans too. `requests` is not instrumented because the service does not use it directly.
+
 Spans: `ai.listing.analyze`, `ai.model.call` (attributes `ai.model`, `ai.operation`, `integration.retry_count`), one per attempt; photo search gateway calls similarly. No raw prompts or image bytes in attributes.
 
 Deployment: runs as its own Fargate service with an ADOT sidecar, no public listener, reachable only from the backend security group through Service Connect (the name is `valuex-ai`, matching `AI_GATEWAY_BASE_URL`).
@@ -520,6 +537,10 @@ flowchart LR
 - Dashboards: platform health, listing funnel, payments (provider-neutral), shipping, communication, AI. Built in Terraform as JSON dashboard bodies.
 - CloudTrail: organization trail from the management account (plan section 6.1 step 6).
 - Release correlation: the deploy workflow sets `SERVICE_VERSION`, `COMMIT_SHA`, `RELEASE_ID` environment variables on the task definition and writes a deployment annotation in CloudWatch (a custom metric `valuex.deployment` with a dimension for `service` and the release id as the annotation).
+
+As built (OBS-US-002, `valuex-infra`): the sidecar is an optional part of `modules/ecs-service` (collector image pinned, configuration in `modules/ecs-service/adot-config.yaml` passed with `AOT_CONFIG_CONTENT`), enabled for the backend and AI services in all three environments. The traces pipeline has a filter that drops health-check spans. The collector reserves 32 cpu units and 64 MiB; Fargate sizes are unchanged. Dashboards and alarms are in the submodule `modules/observability/monitoring`, called once per environment so the SNS topic of the observability module is not recreated. Dev and Staging share RDS, Redis, OpenSearch and SES, so the alarms on them are created by the Dev stack only (`shared_resource_alarms_enabled`). The ECS running-tasks alarm needs Container Insights, which is on in Prod only. Dashboards read the new metric names in the namespace `ValueX/<env>`; no old and new names are overlaid, because nothing was deployed under the old names. Application Signals is switched on for Prod only; the ADOT collector does not serve its endpoint, so the Prod variables are set but nothing is exported until a collector that supports it is chosen (O-19). The task definitions of running services change only when the US-136 pipeline registers a new revision (`ignore_changes` on the task definition), and the pipeline must keep the `adot-collector` container.
+
+Removal gate (decided 2026-12-10): the old export path is removed only after a Dev check: one request from the app followed by its response id through both services' JSON logs and X-Ray spans, the business metrics in CloudWatch, a failed call, and an SNS test. The same check is repeated in Staging when US-137 creates it (US-137 go-live checklist).
 
 ### 8.5 SES feedback flow (US-149)
 
@@ -713,7 +734,7 @@ None of these is assumed. Where a value is shown, it is a proposal to confirm.
 | O-7 | Photo search in k6: stub the AI response, or real OpenAI sample | OBS-US-005 | stub by default |
 | O-8 | React framework and server for web and admin (port, health path, start command, image size) | US-136, US-137 | parameters `WEB_PORT`, `ADMIN_PORT`, `/healthz` |
 | O-9 | Automated login in Staging and Prod with real MSG91 for smoke tests and k6 sign-in | US-136, OBS-US-005 | an MSG91 test number or test mode if available |
-| O-10 | Trace sampling rates | OBS-US-002 | Dev 25 percent, Staging 10 percent, Prod 5 percent plus errors |
+| O-10 | ~~Trace sampling rates~~ **Decided 2026-12-10:** Dev 25 percent, Staging 10 percent, Prod 5 percent (parent-based head sampling). Errors are always logged and counted; error traces are sampled, not guaranteed (no tail sampling) | OBS-US-002 | closed |
 | O-11 | Where the k6 workflow and scripts live | OBS-US-005 | scripts in `valuex-backend/perf/k6`, workflow in `valuex-infra` |
 | O-12 | iOS flavors, schemes, Firebase files | US-136 | out of this sprint (story says Android) |
 | O-13 | Protection of the `dev` profile's public `/api/v1/dev/**` and Swagger on the internet-facing Dev host | US-134 | accepted (decision 4); allow-list not designed |
@@ -722,6 +743,7 @@ None of these is assumed. Where a value is shown, it is a proposal to confirm.
 | O-16 | Evidence retention (D-08 part) | US-135 | per the order design; no new value |
 | O-17 | Release window, freeze windows, approvers (D-09); AWS Support plan (D-11); account email addresses and SSO groups (D-16) | US-134, US-137 | as in the plan; not design-blocking |
 | O-18 | MSG91 DLT registration status | US-137 | blocker for SMS in India |
+| O-19 | Application Signals in Prod: the ADOT collector does not serve its endpoint, so the Prod variables are set but nothing is exported. Choose the CloudWatch agent for Prod or drop Application Signals | OBS-US-002, US-137 | traces and metrics still reach X-Ray and CloudWatch |
 
 ---
 
@@ -759,7 +781,7 @@ None of these is assumed. Where a value is shown, it is a proposal to confirm.
 | US-149 | OTP email stays with MSG91 | 4.2 |
 | US-149 | Edge cases: SES sandbox, quota, invalid address; no address in logs; failure never fails the action | 4.2 |
 | OBS-US-002 | Correlation filter, headers, envelope id | 4.3 |
-| OBS-US-002 | Context survives async, jobs, events, outbox, WebSocket | 4.3 `ContextPropagation` |
+| OBS-US-002 | Context survives async, jobs, events, outbox, WebSocket | 4.3 `ContextPropagation`, 4.3.1 (`JobObservationHandler`, WebSocket frames) |
 | OBS-US-002 | `traceparent` and correlation id propagated; one trace backend to AI | 4.3, 7 |
 | OBS-US-002 | JSON logs in canonical schema; no DEBUG/TRACE in Staging and Prod | 4.3 |
 | OBS-US-002 | `event_name` constants | 4.3 `EventNames` |

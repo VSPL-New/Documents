@@ -1,5 +1,7 @@
 # Low Level Design - Sprint 3: Discovery & Search
 
+> **Metric names (OBS-US-002, 2026-12-10):** the meter names written in this document are the names before the rename. Each gains the `valuex.` prefix and loses a `.total` suffix; `valuex-backend/docs/observability/metric-inventory.md` lists every old and new name with its tags.
+
 **Document Version:** 1.4 (US-111 Home Page built on 2026-11-13, see G.10; 1.0 final design approved by the product owner on 2026-11-09; Part I, Voice Search, added 2026-11-11 and awaiting the product owner's confirmation of V1 to V8; not implemented. Part C public field projection and US-012 save control deferral approved on 2026-11-12 with the US-012 plan.)
 **Product:** ValueX
 **Sprint:** Sprint 3 - Discovery & Search
