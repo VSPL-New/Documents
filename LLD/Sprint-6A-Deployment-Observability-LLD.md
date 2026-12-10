@@ -1,6 +1,6 @@
 # Low Level Design - Sprint 6A: Deployment & Observability
 
-**Document Version:** 0.1 (2026-12-09). Design only. Nothing in this document is built.
+&
 **Product:** ValueX (brand JustQlic)
 **Sprint:** Sprint 6A - Deployment & Observability
 **Stories Covered:** US-134, US-135, US-136, US-137, US-149, OBS-US-002, OBS-US-003, OBS-US-005 (68 SP, proposed)
@@ -15,6 +15,7 @@
 | 0.2 | 2026-12-09 | Budgets set (Prod INR 31,000; Dev and Staging INR 10,000 combined). HLD Part 6, HLD Part 8, the Deployment Plan (section 1.1) and the object-storage decision updated to match. |
 | 0.3 | 2026-12-10 | US-134 implementation: prefixing done in a Redis key serializer instead of a `RedisKeys` helper; Lettuce factory honours the SSL property; one ECS cluster per environment; Terraform-generated secrets; see the US-134 plan section 8. |
 | 0.4 | 2026-12-10 | US-135 implementation: the property prefix `valuex.media.storage.*` and the `OBJECT_STORAGE_*` variable names stay (no `valuex.storage.s3.*` rename, no fallback period); see the US-135 plan. |
+| 0.5 | 2026-12-10 | US-136 implementation: the pipeline logic lives once in reusable workflows and composite actions of `valuex-infra` with thin callers in each service repository; `promote` and `release` call one `_deploy` workflow (target `staging` or `prod`) instead of a separate promote workflow; `deploy-dev` is a job of the CI workflow, not a separate file; the Prod role trusts the `production` environment only and the `v*` tag rule is a GitHub environment setting; role ARNs are built from `NONPROD_ACCOUNT_ID` and `PROD_ACCOUNT_ID` (no per-role variables); the smoke test covers health, public search, listing detail and an optional login (AI health is the ECS health check); the Android application id reaches the code through `ANDROID_PACKAGE` in each config file; see the US-136 plan. |
 
 **Reference Documents:**
 - [Sprint-plan.md](../Sprint-plan.md) (Sprint 6A) and [user-stories.md](../user-stories.md) (OBS-US-002, 003, 005; US-134 to US-137, US-149)
@@ -346,9 +347,9 @@ New `disabled` mode also added for OTP-independent items only where listed. No o
 | Item | Design |
 |---|---|
 | Application ids (decision 20) | Prod `com.justqlic.app`; Dev `com.justqlic.app.dev`; Staging `com.justqlic.app.staging`. The current `com.valuex.valuex_mobile` is replaced (the TODO in `build.gradle`). The Prod id cannot change after the first store release. |
-| Flavors | Android product flavors `dev`, `staging`, `prod` in `android/app/build.gradle(.kts)`, each with its own `applicationIdSuffix`, app label, and a flavor source set holding `google-services.json` for that environment's Firebase project. |
-| Signing | Release builds use an upload keystore read from environment or `key.properties` (not in Git); debug signing for release is removed. |
-| Config | `config/dev.json`, `config/staging.json`, `config/prod.json` replace the AWS-facing use of `dev_*` files (the local `dev_android`, `dev_device`, `dev_ios`, `dev_local` files stay for local work). Keys: `API_BASE_URL`, `ENV`, Google client ids, MSG91 widget id and token, `POSTHOG_HOST`, `POSTHOG_PROJECT_KEY`, `FIREBASE_*`. `staging.json` placeholder URL replaced by the Staging API host. Staging uses real MSG91 and Google sign-in; Aadhaar flow follows O-3 and D-07 (section 12). |
+| Flavors | Android product flavors `dev`, `staging`, `prod` in `android/app/build.gradle(.kts)`, each with its own explicit `applicationId`, app label (`resValue app_name`) and a flavor source set `android/app/src/<flavor>/google-services.json` (git-ignored, written from a CI secret) for that environment's Firebase project. `default-flavor: dev` in `pubspec.yaml` keeps a plain `flutter run` working. |
+| Signing | Release builds use an upload keystore read from `android/key.properties` or the environment (`ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`); debug signing for release is removed and a release build without a keystore stops with a message. |
+| Config | `config/dev.json`, `config/staging.json`, `config/prod.json` replace the AWS-facing use of `dev_*` files (the local `dev_android`, `dev_device`, `dev_ios`, `dev_local` files stay for local work). Keys: `API_BASE_URL`, `ENV`, `ANDROID_PACKAGE` (the flavor's application id, used for the Google Places key restriction header), Google client ids, MSG91 widget id and token, `POSTHOG_HOST`, `POSTHOG_PROJECT_KEY`, `FIREBASE_*`. `staging.json` placeholder URL replaced by the Staging API host. Staging uses real MSG91 and Google sign-in; Aadhaar flow follows O-3 and D-07 (section 12). |
 | Build | `flutter build apk --flavor <env> --dart-define-from-file=config/<env>.json` (and `appbundle` for Prod). |
 | Scope | Android only in this sprint (story text). iOS flavors, schemes and Firebase files are not designed here; no decision has been given (O-12). |
 
@@ -486,15 +487,15 @@ sequenceDiagram
     ECSP-->>GH: unhealthy: rollback to previous revision
 ```
 
-Workflows (one set per service repository: backend, ai, web, admin): `ci` (exists; add dependency scan and SBOM), `build-image`, `deploy-dev`, `promote`, `release`, `rollback`. Details as in plan section 9.3, with two changes: coverage gates are the ones already built, not the plan's 80 and 70 percent (backend bundle 65 percent, AI 90 percent, mobile 85 percent, story code above 90 percent per project rules); and approval uses GitHub Team environments for both Staging and Prod (decision 7 and 17).
+Workflows: the logic lives once in `valuex-infra` as reusable workflows `_build-image`, `_deploy` (targets `dev`, `staging`, `prod`; Staging and Prod promotions are the same workflow with an approval) and `_rollback`, with composite actions `scripts` and `deploy` and the shell scripts under `scripts/` (tested). Each service repository (backend and ai now; web and admin with US-147) keeps thin callers: `ci` (build, dependency scan, then `image` and `deploy-dev` jobs on `main`), `promote`, `release`, `rollback`. The web and admin path is proven with a placeholder container in `valuex-infra/placeholder/`. Details as in plan section 9.3, with two changes: coverage gates are the ones already built, not the plan's 80 and 70 percent (backend bundle 65 percent, AI 90 percent, mobile 85 percent, story code above 90 percent per project rules); and approval uses GitHub Team environments for both Staging and Prod (decision 7 and 17).
 
-**AWS access:** GitHub OIDC; roles `gha-terraform-plan`, `gha-terraform-apply`, `gha-deploy-dev`, `gha-deploy-staging`, `gha-deploy-prod`, `gha-ecr-push`. Trust conditions: Dev deploy trusts `refs/heads/main` of the repository; Staging trusts the `staging` GitHub environment; Prod trusts the `production` environment and tags `v*`. Repository variables hold role ARNs only.
+**AWS access:** GitHub OIDC; roles `gha-terraform-plan`, `gha-terraform-apply`, `gha-deploy-dev`, `gha-deploy-staging`, `gha-deploy-prod`, `gha-ecr-push`. Trust conditions: Dev deploy trusts `refs/heads/main` of the repository; Staging trusts the `staging` GitHub environment; Prod trusts the `production` environment (an OIDC subject cannot name both an environment and a tag, so the `v*` tag rule is a deployment tag policy of that GitHub environment). Extra roles: `gha-ecr-pull` (nonprod, read-only, used by the Prod promotion) and `gha-ecr-push` and `gha-deploy-prod` in the Prod account. Repository variables hold the two account ids (`NONPROD_ACCOUNT_ID`, `PROD_ACCOUNT_ID`) and the smoke URLs; the workflows build the role ARNs from them.
 
 **Deployment mechanics:** rolling update min healthy 100 percent, max 200 percent; health grace period equals backend start-up (measured and set in Dev); circuit breaker with rollback. Flyway runs at backend start: with one task that is once per deployment; with two tasks Flyway's schema-history lock makes the second wait, so the rule "run once per deployment" holds. A failed migration fails the health check and the circuit breaker rolls back; migrations must be backward compatible (plan section 9.4). Large data migrations run as a one-off ECS task.
 
-**Smoke tests** (after every deploy): `/actuator/health`, public listing search, login with a test account, listing details, realtime ticket, AI health. Login uses real MSG91 in Dev and Staging (decision 21 and Staging providers): the test account must be an approved number or a test mode supported by MSG91; automated login in Staging and Prod is therefore an open item (O-9). Prod smoke is read-only.
+**Smoke tests** (backend, after every deploy): `/actuator/health`, public listing search, listing details, and login with a test account when one is configured (secrets `SMOKE_LOGIN_URL` and `SMOKE_LOGIN_BODY`). The realtime ticket is not part of the script; the AI service is checked by its ECS container health check and the steady state of its service. A failed smoke test returns the service to the previous revision. Login uses real MSG91 in Dev and Staging (decision 21 and Staging providers): the test account must be an approved number or a test mode supported by MSG91; automated login in Staging and Prod is therefore an open item (O-9). Prod smoke is read-only.
 
-**Mobile pipeline:** `mobile-ci.yml` gains a `build-<env>` job producing a signed APK per flavor as an artifact. Store upload is out of scope (US-139, US-140).
+**Mobile pipeline:** `mobile-ci.yml` builds the three flavors in debug on every pull request (`android-build` matrix) and, on `main` and manual runs, the `android-release` matrix builds a signed APK per flavor (and the app bundle for Prod) as artifacts when the keystore secrets exist. Store upload is out of scope (US-139, US-140).
 
 ### 8.4 Observability pipeline (OBS-US-002, US-134)
 

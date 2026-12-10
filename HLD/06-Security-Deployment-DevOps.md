@@ -734,7 +734,7 @@ Dependabot is enabled for Maven, Flutter and GitHub Actions. Security scanning b
 
 # 19. CD Pipeline (Planned)
 
-Not built (US-136). Design (updated 2026-12-09, AWS Deployment Plan section 9 and Sprint 6A LLD section 8): a merge to `main` builds the image once and deploys Dev automatically; Staging and Prod are reached by promoting the same image digest, and **both need approval** (GitHub Team environments). Terraform changes also need approval before apply in Dev, Staging and Prod. A deployment annotation is written to the monitoring system (Part 8 §26).
+Built in US-136 (reusable workflows in `valuex-infra`, thin callers in each service repository; see Sprint 6A LLD section 8.3 and `US-136-Testing-Guide.md`): a merge to `main` builds the image once and deploys Dev automatically; Staging and Prod are reached by promoting the same image digest, and **both need approval** (GitHub Team environments). Terraform changes also need approval before apply in Dev, Staging and Prod. A deployment annotation is written to the monitoring system (Part 8 §26).
 
 ---
 
