@@ -13,6 +13,7 @@
 |---|---|---|
 | 0.1 | 2026-12-09 | First draft, built from the stories, [AWS Deployment Plan v1.0](../HLD/JustQlic_AWS_Deployment_Plan_v1.0.md), [HLD Part 8](../HLD/08-Observability-Supportability.md) and the code as it stands. Product-owner answers of 2026-12-09 are recorded in section 11. Items still open are in section 12 and are not assumed. |
 | 0.2 | 2026-12-09 | Budgets set (Prod INR 31,000; Dev and Staging INR 10,000 combined). HLD Part 6, HLD Part 8, the Deployment Plan (section 1.1) and the object-storage decision updated to match. |
+| 0.3 | 2026-12-10 | US-134 implementation: prefixing done in a Redis key serializer instead of a `RedisKeys` helper; Lettuce factory honours the SSL property; one ECS cluster per environment; Terraform-generated secrets; see the US-134 plan section 8. |
 
 **Reference Documents:**
 - [Sprint-plan.md](../Sprint-plan.md) (Sprint 6A) and [user-stories.md](../user-stories.md) (OBS-US-002, 003, 005; US-134 to US-137, US-149)
@@ -305,7 +306,7 @@ Needed because Dev and Staging share one Redis and one OpenSearch.
 
 | Store | Change |
 |---|---|
-| Redis | New property `valuex.redis.key-prefix` (env `REDIS_KEY_PREFIX`, default empty so local and tests are unchanged). A single `RedisKeys` helper adds it to every key and pub/sub channel: `rt:presence:`, `rt:u:` (the subscriber pattern becomes `{prefix}rt:u:*`), `rt:ticket:`, the new `presence:user:`, and any other key found by searching `StringRedisTemplate` and `RedisTemplate` call sites (rate limiters, idempotency, OTP counters, ticket stores). A unit test fails if any Redis call site builds a key without `RedisKeys`. AWS values: `dev:` and `staging:`; Prod is empty or `prod:` (prefix applied in all three for symmetry: `dev:`, `staging:`, `prod:`). |
+| Redis | New property `valuex.redis.key-prefix` (env `REDIS_KEY_PREFIX`, default empty so local and tests are unchanged). A key serializer (`PrefixedStringRedisSerializer`) on both Redis templates and the Spring cache name prefix add it to every key and pub/sub channel: `rt:presence:`, `rt:u:` (the subscriber pattern becomes `{prefix}rt:u:*`), `rt:ticket:`, the new `presence:user:`, and any other key found by searching `StringRedisTemplate` and `RedisTemplate` call sites (rate limiters, idempotency, OTP counters, ticket stores). Serializer, config and Testcontainers tests prove isolation. AWS values: `dev:` and `staging:`; Prod is empty or `prod:` (prefix applied in all three for symmetry: `dev:`, `staging:`, `prod:`). |
 | OpenSearch | `FIRST_INDEX` becomes `${valuex.search.index.name-prefix}valuex-listings-v1`. Aliases already come from properties, so only values change: AWS env var `SEARCH_INDEX_PREFIX` = `dev-` or `staging-` or `prod-`, applied to the index name, both aliases and the photo-search or other indices if any are named in code (a search of `"valuex-` literals finishes the list). The reindex job creates new generations under the same prefix. |
 | Database | Separate databases `justqlic_dev` and `justqlic_staging` on the shared RDS instance (already in the plan). |
 | S3 | Separate buckets per environment. |
@@ -630,7 +631,7 @@ Coverage target above 90 percent for new code in backend, AI and mobile, per the
 | S3 adapter | against LocalStack S3 or RustFS: upload, presigned GET, variant bucket, role-based credentials path, `r2` alias resolves |
 | SES | adapter sends through a stubbed `SesV2Client`; suppressed address skipped; error mapping; poller inserts and deletes; duplicate message idempotent; poison message to DLQ path |
 | Presence | stores key with TTL and prefix; validation; rate limit; Redis failure returns `200` |
-| Prefixes | `RedisKeys` used by every call site (reflection or source scan test); two contexts with different prefixes do not see each other's pub/sub; index name and aliases carry the prefix |
+| Prefixes | Key serializer applies the prefix to every Redis user (serializer, config and Testcontainers tests); two contexts with different prefixes do not see each other's pub/sub; index name and aliases carry the prefix |
 | Startup guard | each forbidden setting fails startup in `prod` and names the setting; dev and test pass; `CHECKOUT_ENABLED=false` allows empty payment provider |
 | Scheduled jobs | for each job in 4.4: two concurrent instances against one database produce no duplicate effect |
 
