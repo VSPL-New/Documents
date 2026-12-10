@@ -10,7 +10,7 @@
 **Cache:** Redis 7
 **Search:** OpenSearch 2.x
 **Vector Search:** pgvector (deferred)
-**Object Storage:** Amazon S3 with CloudFront, through a vendor-neutral S3-compatible abstraction (decided 2026-12-07; built adapter still targets Cloudflare R2 until US-135)
+**Object Storage:** Amazon S3 with CloudFront, through a vendor-neutral S3-compatible abstraction (decided 2026-12-07; adapter `S3ObjectStorageAdapter`, US-135)
 
 ---
 
@@ -813,7 +813,7 @@ Amazon CloudFront for active marketplace image delivery
 Vendor-neutral S3-compatible Spring Boot abstraction
 ```
 
-> **Decision (2026-12-07):** S3 and CloudFront replace Cloudflare R2 and the Cloudflare CDN (and the earlier Backblaze B2 review trigger). The built `CloudflareR2ObjectStorageAdapter` speaks the S3 API; moving it to S3 is US-135.
+> **Decision (2026-12-07):** S3 and CloudFront replace Cloudflare R2 and the Cloudflare CDN (and the earlier Backblaze B2 review trigger). The adapter is now `S3ObjectStorageAdapter` (US-135): provider `s3`, `r2` accepted as an alias, task role credentials and real S3 when the endpoint is blank.
 
 Business modules depend on a shared `ObjectStoragePort`; provider SDK calls are isolated in media infrastructure adapters. Domain tables store media IDs/object references, never signed URLs or provider-specific identifiers.
 

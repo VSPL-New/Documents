@@ -64,7 +64,7 @@ The two system properties are needed on this Windows machine only: Docker Engine
 |---|---|---|
 | `MediaAssetServiceTest` | 39 | upload authorization, byte-level validation, REJECTED persistence, idempotent complete, storage failures, delete guards, access guard, CDN variants |
 | `ListingDraftServiceTest` | 20 | draft + status history, attach rules (max 10, duplicates, sort order, ownership, state), delete + resequence, `requireOwnedDraft` |
-| `CloudflareR2ObjectStorageAdapterTest` | 5 | presigned URL host/path style, SDK error translation, conditional wiring |
+| `S3ObjectStorageAdapterTest` | 5 | presigned URL host/path style, SDK error translation, conditional wiring |
 | `ListingPhotoFlowIntegrationTest` | 4 | real PostgreSQL: full flow, unique indexes, row lock, REJECTED persisted, missing object |
 | `ListingControllerTest` / `MediaControllerTest` | 5 / 5 | controller wiring, Aadhaar gate annotation |
 

@@ -101,7 +101,7 @@ The delivery port has no HTTP endpoint yet. Check it in a unit or integration te
 ```bash
 cd valuex-backend
 mvn verify
-mvn -Dtest='ExifOrientationTest,ImageIoVariantProcessorTest,VipsVariantProcessorTest,MediaVariantServiceTest,MediaVariantJobTest,ListingPhotoLinkAdapterTest,MediaAssetServiceTest,CloudflareR2ObjectStorageAdapterTest' test
+mvn -Dtest='ExifOrientationTest,ImageIoVariantProcessorTest,VipsVariantProcessorTest,MediaVariantServiceTest,MediaVariantJobTest,ListingPhotoLinkAdapterTest,MediaAssetServiceTest,S3ObjectStorageAdapterTest' test
 ```
 
 `VipsVariantProcessorTest` runs the real libvips programs and is skipped when `vipsthumbnail` is not installed.

@@ -552,7 +552,7 @@ Responsible for:
 | Cache, rate limits, realtime fan-out, presence | Redis 7 |
 | Search           | OpenSearch 2.x (indexed from a PostgreSQL outbox) |
 | Vector Search    | pgvector: deferred, not in MVP |
-| Object Storage   | Amazon S3 behind CloudFront, via the S3-compatible abstraction (decided 2026-12-07; the built adapter is still configured for Cloudflare R2 until US-135). RustFS S3-compatible store in local development |
+| Object Storage   | Amazon S3 behind CloudFront, via the S3-compatible abstraction (decided 2026-12-07; adapter `S3ObjectStorageAdapter`, US-135). RustFS S3-compatible store in local development |
 
 ---
 
