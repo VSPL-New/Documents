@@ -553,7 +553,7 @@ com.valuex.media/
 ├── port/
 │   └── ObjectStoragePort.java
 └── infrastructure/
-    ├── CloudflareR2ObjectStorageAdapter.java   // active MVP adapter
+    ├── S3ObjectStorageAdapter.java   // active adapter (was CloudflareR2ObjectStorageAdapter, US-135)
     ├── AwsS3ObjectStorageAdapter.java          // optional/future adapter
     └── BackblazeB2ObjectStorageAdapter.java    // optional/future adapter
 ```

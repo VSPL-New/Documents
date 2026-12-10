@@ -343,7 +343,7 @@ Owns: saved_listings (retention job `SavedListingRetentionJob`). The earlier `sa
 ### Responsibilities
 
 * Vendor-neutral object storage abstraction (`ObjectStoragePort`, S3-compatible)
-* Object storage upload and download authorization (Amazon S3; the built adapter targets Cloudflare R2 until US-135)
+* Object storage upload and download authorization (Amazon S3 through `S3ObjectStorageAdapter`, US-135)
 * Media metadata, lifecycle states and image variants (`MediaVariantJob`)
 * Private access control for evidence and chat images
 * Cleanup of chat image originals

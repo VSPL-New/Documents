@@ -14,6 +14,7 @@
 | 0.1 | 2026-12-09 | First draft, built from the stories, [AWS Deployment Plan v1.0](../HLD/JustQlic_AWS_Deployment_Plan_v1.0.md), [HLD Part 8](../HLD/08-Observability-Supportability.md) and the code as it stands. Product-owner answers of 2026-12-09 are recorded in section 11. Items still open are in section 12 and are not assumed. |
 | 0.2 | 2026-12-09 | Budgets set (Prod INR 31,000; Dev and Staging INR 10,000 combined). HLD Part 6, HLD Part 8, the Deployment Plan (section 1.1) and the object-storage decision updated to match. |
 | 0.3 | 2026-12-10 | US-134 implementation: prefixing done in a Redis key serializer instead of a `RedisKeys` helper; Lettuce factory honours the SSL property; one ECS cluster per environment; Terraform-generated secrets; see the US-134 plan section 8. |
+| 0.4 | 2026-12-10 | US-135 implementation: the property prefix `valuex.media.storage.*` and the `OBJECT_STORAGE_*` variable names stay (no `valuex.storage.s3.*` rename, no fallback period); see the US-135 plan. |
 
 **Reference Documents:**
 - [Sprint-plan.md](../Sprint-plan.md) (Sprint 6A) and [user-stories.md](../user-stories.md) (OBS-US-002, 003, 005; US-134 to US-137, US-149)
@@ -204,7 +205,7 @@ Goal: run the existing S3 adapter against real S3 with the task role.
 
 | Change | Detail |
 |---|---|
-| Rename | `CloudflareR2ObjectStorageAdapter` becomes `S3ObjectStorageAdapter`. Provider value `s3` is the new default; `r2` stays accepted as an alias so existing `media_asset.storage_provider = 'r2'` rows still resolve. Properties move from the R2-named keys to `valuex.storage.s3.*`; old env var names are read as fallbacks for one release. |
+| Rename | `CloudflareR2ObjectStorageAdapter` becomes `S3ObjectStorageAdapter`. Provider value `s3` is the new default; `r2` stays accepted as an alias so existing `media_asset.storage_provider = 'r2'` rows still resolve. Property keys stay `valuex.media.storage.*` and env vars stay `OBJECT_STORAGE_*` (decided at US-135 planning). The download link lifetime is capped at 15 minutes in `MediaStorageProperties`. |
 | Credentials | When `OBJECT_STORAGE_ACCESS_KEY_ID` is blank the SDK default provider chain is used (ECS task role). Local development keeps static keys against RustFS. |
 | Endpoint | blank in AWS (real S3); `OBJECT_STORAGE_ENDPOINT` set only locally. Region `ap-south-1`; path-style `false` in AWS, `true` locally. |
 | Buckets | `justqlic-{env}-listing-media`, `-profile-media`, `-search-input`, `-support-media`, `-evidence`, `-listing-variants`. The suffix list stays as in `MediaAssetService` (code wins over the plan's five). |

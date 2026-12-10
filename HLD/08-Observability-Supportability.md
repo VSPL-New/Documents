@@ -197,7 +197,7 @@ flowchart TB
     SC --> JAVA
 ```
 
-Hosting (decided 2026-12-07): ECS with Fargate, defined in Terraform; media on Amazon S3 behind CloudFront; PostHog Cloud. The built storage adapter still targets Cloudflare R2 until US-135. See §29 for decisions and open items.
+Hosting (decided 2026-12-07): ECS with Fargate, defined in Terraform; media on Amazon S3 behind CloudFront; PostHog Cloud.. See §29 for decisions and open items.
 
 ---
 
@@ -286,7 +286,7 @@ Shipping:            Shiprocket (built behind LogisticsPartnerPort)
 Voice / video:       LiveKit (built behind the RTC provider port)
 Address validation:  provider port; offline provider built, Google check optional
 Aadhaar:             provider port; sandbox adapter built
-Object storage:      Amazon S3 + CloudFront (built adapter targets R2 until US-135)
+Object storage:      Amazon S3 + CloudFront
 ```
 
 No payment or escrow provider name may appear in a shared telemetry contract until the provider is approved.
