@@ -252,6 +252,18 @@ valuex:
 
 Library: `software.amazon.awssdk:sesv2` and `:sqs`, same AWS SDK v2 BOM version already used for S3.
 
+#### 4.2.1 As built (US-149, deviations from the design above)
+
+- **Extra types:** the adapter and the poller depend on the `EmailSuppressionStore` port, implemented by `infrastructure/persistence/EmailSuppressionRepository`; `domain/EmailAddressHash` (SHA-256 of the trimmed, lower-cased address) and `domain/SuppressionReason`.
+- **Retry:** the dispatcher has no retry rule, so only the SDK's standard retry applies (3 attempts, 2 s per attempt, 5 s in total). The send stays synchronous on the caller's thread. An email that still fails is not sent again; the in-app notification remains.
+- **Error classes:** `MessageRejected` is `SANDBOX_OR_REJECTED`, `LimitExceeded` is `QUOTA`, `AccountSuspended` and `SendingPaused` are `PAUSED`, `TooManyRequests` is `THROTTLED`, `BadRequest` is `INVALID_REQUEST`, anything else is `OTHER`.
+- **Queue wait:** the poller waits 1 s, not 20 s, because the scheduled jobs share one thread. It reads up to 10 messages every 30 s.
+- **Feedback format:** a configuration-set event destination names the type in `eventType` (not `notificationType`), inside the SNS envelope's `Message`.
+- **Guard:** `EnvironmentSafetyGuard` (section 4.6) is left to US-137. US-149 refuses the email `mock` outside the `dev` and `test` profiles in `NotificationProviderConfig`, which also refuses an unknown provider name.
+- **Mock adapter:** no longer logs the address.
+- **Infrastructure:** `NOTIFICATION_EMAIL_PROVIDER=ses` is set for every AWS environment. The ECS service ignores Terraform task definition changes and the pipeline copies the running revision, so the service must be pointed at the new revision once.
+- **Suppression removal:** there is no removal path; a corrected mailbox is unblocked by deleting its row.
+
 ### 4.3 OBS-US-002: `com.valuex.common.observability`
 
 Package layout from HLD Part 8 section 24.3.
