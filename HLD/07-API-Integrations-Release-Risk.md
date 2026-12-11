@@ -906,10 +906,10 @@ Meta WhatsApp Business API
 
 # 25. Email Integration
 
-OTP and verification email go through **MSG91** (the same OTP widget as SMS, built). Other transactional email (notifications) has only a `mock` adapter. The provider is decided (AWS Deployment Plan); the adapter is US-149:
+OTP and verification email go through **MSG91** (the same OTP widget as SMS, built). Other transactional email (notifications) goes through Amazon SES (US-149), with a `mock` adapter for the dev and test profiles:
 
 ```text
-Amazon SES (not built)
+Amazon SES (built; live sending needs the verified domain and SES production access)
 ```
 
 ---
